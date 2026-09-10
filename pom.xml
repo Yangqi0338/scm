@@ -85,6 +85,10 @@
             <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-audit</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-bi</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
