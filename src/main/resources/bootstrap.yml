@@ -28,6 +28,9 @@ spring:
           - data-id: platform-share-config.yml
             group: DEFAULT_GROUP
             refresh: true
+          - data-id: platform-gateway.yml
+            group: DEFAULT_GROUP
+            refresh: true
 
 server:
   port: 9001

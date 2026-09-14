@@ -217,14 +217,24 @@
         <appender-ref ref="FEISHU_ERROR_MSG"/>
     </appender>
 
-    <root level="info">
-        <appender-ref ref="consoleLog"/>
-        <appender-ref ref="ASYNC_APP_FILE"/>
-        <appender-ref ref="ASYNC_APP_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_JOB_FILE"/>
-        <appender-ref ref="ASYNC_JOB_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_MQ_FILE"/>
-        <appender-ref ref="ASYNC_MQ_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_FEISHU_MSG"/>
-    </root>
+    <!-- ============ 本地开发 profile: 只输出控制台, 不写文件 ============ -->
+    <springProfile name="local">
+        <root level="info">
+            <appender-ref ref="consoleLog"/>
+        </root>
+    </springProfile>
+
+    <!-- ============ 非 local 环境: 文件 + 控制台 + 飞书 ============ -->
+    <springProfile name="!local">
+        <root level="info">
+            <appender-ref ref="consoleLog"/>
+            <appender-ref ref="ASYNC_APP_FILE"/>
+            <appender-ref ref="ASYNC_APP_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_JOB_FILE"/>
+            <appender-ref ref="ASYNC_JOB_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_MQ_FILE"/>
+            <appender-ref ref="ASYNC_MQ_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_FEISHU_MSG"/>
+        </root>
+    </springProfile>
 </configuration>
