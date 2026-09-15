@@ -1,12 +1,9 @@
 spring:
   cloud:
-    config:
-      # 设为 true 后，远程配置不会覆盖任何已有的本地配置
-      override-none: true
     nacos:
       discovery:
         ip: 124.70.145.191
-        port: 8087
+        port: 8088
         namespace: scm-dev
 
 dubbo:
