@@ -20,3 +20,9 @@ dubbo:
 auto-table:
   enable: true
 
+xxl:
+  job:
+    executor:
+      appName: scmAppDevJob
+      port: 11083
+
