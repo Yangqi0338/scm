@@ -218,14 +218,14 @@
     </appender>
 
     <!-- ============ 本地开发 profile: 只输出控制台, 不写文件 ============ -->
-    <springProfile name="local">
+    <springProfile name="!dev | !prod">
         <root level="info">
             <appender-ref ref="consoleLog"/>
         </root>
     </springProfile>
 
     <!-- ============ 非 local 环境: 文件 + 控制台 + 飞书 ============ -->
-    <springProfile name="!local">
+    <springProfile name="dev | prod">
         <root level="info">
             <appender-ref ref="consoleLog"/>
             <appender-ref ref="ASYNC_APP_FILE"/>
