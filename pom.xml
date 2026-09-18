@@ -104,6 +104,13 @@
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-bootstrap</artifactId>
+            <exclusions>
+                <!-- 排掉 bcprov: jar:nested: 协议下 JCE 无法校验 BC 签名导致启动失败; 项目未用国密/{cipher}, HmacSHA256 由 JDK 自带 -->
+                <exclusion>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>bcprov-jdk18on</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
