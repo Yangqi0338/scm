@@ -1,7 +1,4 @@
 spring:
-  ai:
-    openai:
-      base-url: https://ws-knxwhe2v1l43a0yb.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
   application:
     name: scm
   main:
