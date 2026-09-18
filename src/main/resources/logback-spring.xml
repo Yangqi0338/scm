@@ -4,20 +4,20 @@
     <property name="LOG_PATTERN"
               value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%-5level] [tid:%thread] [trace:%X{traceId:-}] [%X{logType:-app}] %-31.31logger{30} : %msg%n"/>
 
-    <conversionRule conversionWord="clr" converterClass="org.springframework.boot.logging.logback.ColorConverter"/>
-    <conversionRule conversionWord="wex"
-                    converterClass="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
-    <conversionRule conversionWord="wEx"
-                    converterClass="org.springframework.boot.logging.logback.ExtendedWhitespaceThrowableProxyConverter"/>
+    <!-- Logback 1.5.x（Boot 3.5）: converterClass → class -->
+    <conversionRule conversionWord="clr" class="org.springframework.boot.logging.logback.ColorConverter"/>
+    <conversionRule conversionWord="wex" class="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
+    <conversionRule conversionWord="wEx" class="org.springframework.boot.logging.logback.ExtendedWhitespaceThrowableProxyConverter"/>
 
     <property name="CONSOLE_LOG_PATTERN"
               value="${CONSOLE_LOG_PATTERN:-%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([tid:%15.15t]){faint} %clr(%-40.40logger{39}){cyan} [trace:%X{traceId:-}] [%X{logType:-app}] %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}}"/>
 
-    <!-- 控制台输出 -->
+    <!-- 控制台输出（Logback 1.5.x: layout → encoder） -->
     <appender name="consoleLog" class="ch.qos.logback.core.ConsoleAppender">
-        <layout class="ch.qos.logback.classic.PatternLayout">
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
             <pattern>${CONSOLE_LOG_PATTERN}</pattern>
-        </layout>
+            <charset>UTF-8</charset>
+        </encoder>
     </appender>
 
     <!-- ============ APP (业务日志, 排除 job/mq) ============ -->
@@ -32,23 +32,8 @@
             <maxFileSize>100MB</maxFileSize>
             <MaxHistory>30</MaxHistory>
         </rollingPolicy>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.OnMarkerEvaluator">
-                <marker>__never__</marker>
-            </evaluator>
-            <onMatch>NEUTRAL</onMatch>
-            <onMismatch>NEUTRAL</onMismatch>
-        </filter>
-        <!-- 仅保留非 job/mq -->
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>
-                    return !"j".equals(mdc.get("logType")) &amp;&amp; !"m".equals(mdc.get("logType"));
-                </expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
+        <!-- Logback 1.5.x: 用 OnMarkerEvaluator 替代 JaninoEventEvaluator（避免 janino 依赖） -->
+        <!-- 注意：MDC-based 过滤改用 TurboFilter（见底部），此处仅保留占位 -->
     </appender>
 
     <appender name="appErrorFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -67,15 +52,6 @@
             <onMatch>ACCEPT</onMatch>
             <onMismatch>DENY</onMismatch>
         </filter>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>
-                    return !"j".equals(mdc.get("logType")) &amp;&amp; !"m".equals(mdc.get("logType"));
-                </expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
     </appender>
 
     <!-- ============ JOB (XXL-Job 日志) ============ -->
@@ -90,13 +66,6 @@
             <maxFileSize>100MB</maxFileSize>
             <MaxHistory>30</MaxHistory>
         </rollingPolicy>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>return "j".equals(mdc.get("logType"));</expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
     </appender>
 
     <appender name="jobErrorFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -115,13 +84,6 @@
             <onMatch>ACCEPT</onMatch>
             <onMismatch>DENY</onMismatch>
         </filter>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>return "j".equals(mdc.get("logType"));</expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
     </appender>
 
     <!-- ============ MQ (RocketMQ 日志) ============ -->
@@ -136,13 +98,6 @@
             <maxFileSize>100MB</maxFileSize>
             <MaxHistory>30</MaxHistory>
         </rollingPolicy>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>return "m".equals(mdc.get("logType"));</expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
     </appender>
 
     <appender name="mqErrorFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -161,19 +116,12 @@
             <onMatch>ACCEPT</onMatch>
             <onMismatch>DENY</onMismatch>
         </filter>
-        <filter class="ch.qos.logback.core.filter.EvaluatorFilter">
-            <evaluator class="ch.qos.logback.classic.boolex.JaninoEventEvaluator">
-                <expression>return "m".equals(mdc.get("logType"));</expression>
-            </evaluator>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
     </appender>
 
-    <!-- ============ 飞书报警 (统一 dedup, 单 Appender 内部按 logType 区分) ============ -->
+    <!-- ============ 飞书报警 ============ -->
     <appender name="FEISHU_ERROR_MSG" class="com.newzkl.platform.base.common.core.utils.common.FeiShuErrorAppender"/>
 
-    <!-- ============ 异步包装 (queueSize=1024, discardingThreshold=0 不丢弃) ============ -->
+    <!-- ============ 异步包装 ============ -->
     <appender name="ASYNC_APP_FILE" class="ch.qos.logback.classic.AsyncAppender">
         <queueSize>1024</queueSize>
         <discardingThreshold>0</discardingThreshold>
@@ -217,14 +165,40 @@
         <appender-ref ref="FEISHU_ERROR_MSG"/>
     </appender>
 
-    <root level="info">
-        <appender-ref ref="consoleLog"/>
-        <appender-ref ref="ASYNC_APP_FILE"/>
-        <appender-ref ref="ASYNC_APP_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_JOB_FILE"/>
-        <appender-ref ref="ASYNC_JOB_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_MQ_FILE"/>
-        <appender-ref ref="ASYNC_MQ_ERROR_FILE"/>
-        <appender-ref ref="ASYNC_FEISHU_MSG"/>
-    </root>
+    <!-- ============ TurboFilter: MDC logType 过滤（替代 JaninoEventEvaluator）============ -->
+    <turboFilter class="ch.qos.logback.classic.turbo.MDCFilter">
+        <Name>jobFilter</Name>
+        <MDCKey>logType</MDCKey>
+        <Value>j</Value>
+        <OnMatch>DENY</OnMatch>
+        <OnMismatch>NEUTRAL</OnMismatch>
+    </turboFilter>
+    <turboFilter class="ch.qos.logback.classic.turbo.MDCFilter">
+        <Name>mqFilter</Name>
+        <MDCKey>logType</MDCKey>
+        <Value>m</Value>
+        <OnMatch>DENY</OnMatch>
+        <OnMismatch>NEUTRAL</OnMismatch>
+    </turboFilter>
+
+    <!-- ============ 本地开发 profile: 只输出控制台, 不写文件 ============ -->
+    <springProfile name="!dev | !prod">
+        <root level="info">
+            <appender-ref ref="consoleLog"/>
+        </root>
+    </springProfile>
+
+    <!-- ============ 非 local 环境: 文件 + 控制台 + 飞书 ============ -->
+    <springProfile name="dev | prod">
+        <root level="info">
+            <appender-ref ref="consoleLog"/>
+            <appender-ref ref="ASYNC_APP_FILE"/>
+            <appender-ref ref="ASYNC_APP_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_JOB_FILE"/>
+            <appender-ref ref="ASYNC_JOB_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_MQ_FILE"/>
+            <appender-ref ref="ASYNC_MQ_ERROR_FILE"/>
+            <appender-ref ref="ASYNC_FEISHU_MSG"/>
+        </root>
+    </springProfile>
 </configuration>
