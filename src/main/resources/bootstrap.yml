@@ -1,4 +1,7 @@
 spring:
+  ai:
+    openai:
+      base-url: https://ws-knxwhe2v1l43a0yb.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
   application:
     name: scm
   main:
@@ -15,22 +18,15 @@ spring:
         namespace: ${nacos.namespace:platform-service}
         file-extension: yml
         group: ${nacos.config.group:DEFAULT_GROUP}
-        shared-configs:
-          - data-id: platform-db.yml
-            group: DEFAULT_GROUP
-            refresh: true
-          - data-id: platform-thirdParty.yml
-            group: DEFAULT_GROUP
-            refresh: true
-          - data-id: platform-web.yml
-            group: DEFAULT_GROUP
-            refresh: true
-          - data-id: platform-share-config.yml
-            group: DEFAULT_GROUP
-            refresh: true
-          - data-id: platform-gateway.yml
-            group: DEFAULT_GROUP
-            refresh: true
+  # Spring Cloud Alibaba 2025.0.0.0: shared-configs → spring.config.import
+  config:
+    import:
+      - nacos:scm.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-db.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-thirdParty.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-web.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-share-config.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-gateway.yml?group=DEFAULT_GROUP&refresh=true
 
 server:
   port: 9001

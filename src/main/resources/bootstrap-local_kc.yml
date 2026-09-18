@@ -6,17 +6,6 @@ spring:
         port: 8088
         namespace: scm-dev
 
-dubbo:
-  registry:
-    parameters:
-      namespace: scm-dev
-  provider:
-    parameters:
-      namespace: scm-dev
-  consumer:
-    parameters:
-      namespace: scm-dev
-
 auto-table:
   enable: true
 
@@ -25,4 +14,3 @@ xxl:
     executor:
       appName: scmAppDevJob
       port: 11083
-
