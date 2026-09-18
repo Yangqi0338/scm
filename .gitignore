@@ -74,3 +74,4 @@ app-test/
 
 src/main/resources/sql/*/*_data.sql
 src/main/resources/rebel.xml
+bootstrap-local-yzy.yml
