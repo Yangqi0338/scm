@@ -76,4 +76,4 @@ src/main/resources/sql/*/*_data.sql
 src/main/resources/rebel.xml
 bootstrap-local-yzy.yml
 
-.deploy-stamp
+.deploy*-stamp
