@@ -1,5 +1,10 @@
 spring:
   cloud:
+    config:
+      # 本地配置优先，远程配置只补全缺失项
+      override-none: true
+      allow-override: true
+      override-system-properties: false
     nacos:
       discovery:
         ip: 124.70.145.191
