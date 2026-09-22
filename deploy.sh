@@ -110,7 +110,7 @@ java -Djarmode=tools -jar "target/$JAR_NAME" extract --destination dist 2>/dev/n
 echo "==> [4/4] 增量同步到 $SERVER:$REMOTE_DIR"
 cd dist
 find . -type f | sort | xargs sha256sum > /tmp/scm-local.manifest
-ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -name nohup.out ! -name deploy.sh 2>/dev/null | sort | xargs -r sha256sum" > /tmp/scm-remote.manifest || true
+ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -path './tmp/*' ! -name nohup.out ! -name deploy.sh 2>/dev/null | sort | xargs -r sha256sum" > /tmp/scm-remote.manifest || true
 
 # 变化/新增的文件 (本地 Git Bash 的 sha256sum 输出带 * 二进制标记, 统一剥掉再比对)
 awk 'NR==FNR { k=$2; sub(/^\*/,"",k); rh[k]=$1; next } { k=$2; sub(/^\*/,"",k); if (!(k in rh) || rh[k]!=$1) print substr(k,3) }' /tmp/scm-remote.manifest /tmp/scm-local.manifest > /tmp/scm-changed.txt
@@ -122,14 +122,17 @@ REMOVED=$(wc -l < /tmp/scm-removed.txt)
 echo "    变化 $CHANGED 个文件, 删除 $REMOVED 个文件"
 
 if [ "$CHANGED" -gt 0 ]; then
+    # 临时包放 REMOTE_DIR 内且带唯一后缀: 避开 /tmp 权限/多用户残留/并发部署冲突
+    UPLOAD_TGZ=".scm-upload-$(date +%s).tgz"
     tar -czf /tmp/scm-upload.tgz -T /tmp/scm-changed.txt
-    scp -q /tmp/scm-upload.tgz "$SERVER:/tmp/scm-upload.tgz"
-    ssh "$SERVER" "cd $REMOTE_DIR && tar -xzf /tmp/scm-upload.tgz && rm -f /tmp/scm-upload.tgz"
+    scp -q /tmp/scm-upload.tgz "$SERVER:$REMOTE_DIR/$UPLOAD_TGZ"
+    ssh "$SERVER" "cd $REMOTE_DIR && tar -xzf $UPLOAD_TGZ && rm -f $UPLOAD_TGZ"
     rm -f /tmp/scm-upload.tgz
 fi
 if [ "$REMOVED" -gt 0 ]; then
-    scp -q /tmp/scm-removed.txt "$SERVER:/tmp/scm-removed.txt"
-    ssh "$SERVER" "cd $REMOTE_DIR && while IFS= read -r f; do rm -f \"\$f\"; done < /tmp/scm-removed.txt && rm -f /tmp/scm-removed.txt"
+    REMOVED_TXT=".scm-removed-$(date +%s).txt"
+    scp -q /tmp/scm-removed.txt "$SERVER:$REMOTE_DIR/$REMOVED_TXT"
+    ssh "$SERVER" "cd $REMOTE_DIR && while IFS= read -r f; do rm -f \"\$f\"; done < $REMOVED_TXT && rm -f $REMOVED_TXT"
 fi
 
 # 4. 同步服务器启停脚本并重启

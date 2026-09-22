@@ -16,8 +16,10 @@ start() {
         exit 1
     fi
     sh /usr/local/bin/SetEnv-java.sh
+    # prod 的 /tmp 被加了 chattr +i 不可写, JVM 临时目录改到应用目录下 (easyexcel/上传等依赖临时文件)
+    mkdir -p "$APP_HOME/tmp"
     echo "Starting platform-service-scm with $JAR_NAME ..."
-    nohup java $ARG_STR -Dspring.profiles.active=$PROFILE -jar "$JAR_NAME" > nohup.out 2>&1 &
+    nohup java $ARG_STR -Dspring.profiles.active=$PROFILE -Djava.io.tmpdir="$APP_HOME/tmp" -jar "$JAR_NAME" > nohup.out 2>&1 &
     mkdir -p "$(dirname "$APP_ID")"
     echo $! > $APP_ID
     echo "Started with PID $(cat $APP_ID)"
