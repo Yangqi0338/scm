@@ -16,14 +16,48 @@ set -euo pipefail
 
 SERVER="root@124.70.145.191"
 REMOTE_DIR="/home/dev/platform-service-scm"
-BASE_DIR="/d/project/zhai/Base"
-PLUGIN_DIR="/d/project/zhai/Plugin"
+BASE_MAIN="/d/project/zhai/Base"
+PLUGIN_MAIN="/d/project/zhai/Plugin"
 SCM_DIR="/d/project/zhai/building-scm"
 JAR_NAME="building-scm-1.0.0-SNAPSHOT.jar"
 STAMP_FILE="$SCM_DIR/.deploy-stamp"
 
 MVN=$(command -v mvnd || command -v mvn)
 echo "构建工具: $MVN"
+
+# ---- 工作区发现: 主仓 + 所有 worktree, 有未提交改动的优先; 也可用 BASE_DIR=xxx ./deploy.sh 显式指定 ----
+pick_repo() {  # $1=主仓路径 $2=显示名; stdout 只输出选定的路径
+    local main="$1" name="$2" wt
+    local -a cands=()
+    while IFS= read -r wt; do
+        [ -d "$wt" ] || continue
+        if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]; then
+            cands+=("$wt")
+        fi
+    done < <(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+    if [ "${#cands[@]}" -eq 0 ]; then echo "$main"; return; fi
+    if [ "${#cands[@]}" -eq 1 ]; then echo "${cands[0]}"; return; fi
+    if [ -t 0 ]; then
+        echo "多个 $name 工作区有未提交改动, 选择用哪个构建:" >&2
+        local i=1
+        for wt in "${cands[@]}"; do echo "  $i) $wt" >&2; i=$((i+1)); done
+        echo "  $i) $main (主仓)" >&2
+        local sel
+        read -r -p "编号 [默认 1]: " sel
+        sel=${sel:-1}
+        if [ "$sel" -ge 1 ] && [ "$sel" -lt "$i" ] 2>/dev/null; then
+            echo "${cands[$((sel-1))]}"
+        else
+            echo "$main"
+        fi
+        return
+    fi
+    echo "${cands[0]}"
+}
+BASE_DIR="${BASE_DIR:-$(pick_repo "$BASE_MAIN" Base)}"
+PLUGIN_DIR="${PLUGIN_DIR:-$(pick_repo "$PLUGIN_MAIN" Plugin)}"
+echo "Base 工作区: $BASE_DIR"
+echo "Plugin 工作区: $PLUGIN_DIR"
 
 # ---- 三档选择 ----
 MODE=""
