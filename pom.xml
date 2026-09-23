@@ -89,7 +89,10 @@
             <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-bi</artifactId>
         </dependency>
-
+        <dependency>
+            <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-rule-template</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
