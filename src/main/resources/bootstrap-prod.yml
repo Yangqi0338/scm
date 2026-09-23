@@ -1,0 +1,7 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 124.71.146.154:8848
+      config:
+        server-addr: 124.71.146.154:8848
