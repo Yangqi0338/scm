@@ -10,6 +10,9 @@ spring:
         ip: 124.70.145.191
         port: 8088
         namespace: scm-dev
+  data:
+    redis:
+      host: 124.70.145.191
 
 auto-table:
   enable: true
