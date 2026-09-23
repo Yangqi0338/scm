@@ -16,46 +16,15 @@ set -euo pipefail
 
 SERVER="root@115.120.251.147"
 REMOTE_DIR="/home/prod/platform-service-scm"
-BASE_MAIN="/d/project/zhai/Base"
-PLUGIN_MAIN="/d/project/zhai/Plugin"
+BASE_DIR="/d/project/zhai/Base"
+PLUGIN_DIR="/d/project/zhai/Plugin"
 SCM_DIR="/d/project/zhai/building-scm"
 JAR_NAME="building-scm-1.0.0-SNAPSHOT.jar"
 STAMP_FILE="$SCM_DIR/.deploy-prod-stamp"
+DEPLOY_TMP="$SCM_DIR/target/.deploy-tmp"
 
 MVN=$(command -v mvnd || command -v mvn)
 echo "构建工具: $MVN"
-
-# ---- 工作区发现: 主仓 + 所有 worktree, 有未提交改动的优先; 也可用 BASE_DIR=xxx ./deploy-prod.sh 显式指定 ----
-pick_repo() {  # $1=主仓路径 $2=显示名; stdout 只输出选定的路径
-    local main="$1" name="$2" wt
-    local -a cands=()
-    while IFS= read -r wt; do
-        [ -d "$wt" ] || continue
-        if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]; then
-            cands+=("$wt")
-        fi
-    done < <(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
-    if [ "${#cands[@]}" -eq 0 ]; then echo "$main"; return; fi
-    if [ "${#cands[@]}" -eq 1 ]; then echo "${cands[0]}"; return; fi
-    if [ -t 0 ]; then
-        echo "多个 $name 工作区有未提交改动, 选择用哪个构建:" >&2
-        local i=1
-        for wt in "${cands[@]}"; do echo "  $i) $wt" >&2; i=$((i+1)); done
-        echo "  $i) $main (主仓)" >&2
-        local sel
-        read -r -p "编号 [默认 1]: " sel
-        sel=${sel:-1}
-        if [ "$sel" -ge 1 ] && [ "$sel" -lt "$i" ] 2>/dev/null; then
-            echo "${cands[$((sel-1))]}"
-        else
-            echo "$main"
-        fi
-        return
-    fi
-    echo "${cands[0]}"
-}
-BASE_DIR="${BASE_DIR:-$(pick_repo "$BASE_MAIN" Base)}"
-PLUGIN_DIR="${PLUGIN_DIR:-$(pick_repo "$PLUGIN_MAIN" Plugin)}"
 echo "Base 工作区: $BASE_DIR"
 echo "Plugin 工作区: $PLUGIN_DIR"
 
@@ -142,30 +111,31 @@ java -Djarmode=tools -jar "target/$JAR_NAME" extract --destination dist 2>/dev/n
 
 # 3. 增量上传 (本地 sha256 清单 vs 远端清单, 只传差异)
 echo "==> [4/4] 增量同步到 $SERVER:$REMOTE_DIR"
+mkdir -p "$DEPLOY_TMP"   # 在 clean package 之后创建, 否则会被 clean 掉
 cd dist
-find . -type f | sort | xargs sha256sum > /tmp/scm-local.manifest
-ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -path './tmp/*' ! -name nohup.out ! -name deploy.sh 2>/dev/null | sort | xargs -r sha256sum" > /tmp/scm-remote.manifest || true
+find . -type f | sort | xargs sha256sum > "$DEPLOY_TMP"/scm-local.manifest
+ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -path './tmp/*' ! -name nohup.out ! -name deploy.sh 2>/dev/null | sort | xargs -r sha256sum" > "$DEPLOY_TMP"/scm-remote.manifest || true
 
 # 变化/新增的文件 (本地 Git Bash 的 sha256sum 输出带 * 二进制标记, 统一剥掉再比对)
-awk 'NR==FNR { k=$2; sub(/^\*/,"",k); rh[k]=$1; next } { k=$2; sub(/^\*/,"",k); if (!(k in rh) || rh[k]!=$1) print substr(k,3) }' /tmp/scm-remote.manifest /tmp/scm-local.manifest > /tmp/scm-changed.txt
+awk 'NR==FNR { k=$2; sub(/^\*/,"",k); rh[k]=$1; next } { k=$2; sub(/^\*/,"",k); if (!(k in rh) || rh[k]!=$1) print substr(k,3) }' "$DEPLOY_TMP"/scm-remote.manifest "$DEPLOY_TMP"/scm-local.manifest > "$DEPLOY_TMP"/scm-changed.txt
 # 远端需要删除的文件 (本地已不存在)
-awk 'NR==FNR { k=$2; sub(/^\*/,"",k); lh[k]=1; next } { k=$2; sub(/^\*/,"",k); if (!(k in lh)) print substr(k,3) }' /tmp/scm-local.manifest /tmp/scm-remote.manifest > /tmp/scm-removed.txt
+awk 'NR==FNR { k=$2; sub(/^\*/,"",k); lh[k]=1; next } { k=$2; sub(/^\*/,"",k); if (!(k in lh)) print substr(k,3) }' "$DEPLOY_TMP"/scm-local.manifest "$DEPLOY_TMP"/scm-remote.manifest > "$DEPLOY_TMP"/scm-removed.txt
 
-CHANGED=$(wc -l < /tmp/scm-changed.txt)
-REMOVED=$(wc -l < /tmp/scm-removed.txt)
+CHANGED=$(wc -l < "$DEPLOY_TMP"/scm-changed.txt)
+REMOVED=$(wc -l < "$DEPLOY_TMP"/scm-removed.txt)
 echo "    变化 $CHANGED 个文件, 删除 $REMOVED 个文件"
 
 if [ "$CHANGED" -gt 0 ]; then
     # 临时包放 REMOTE_DIR 内且带唯一后缀: 避开 /tmp 权限/多用户残留/并发部署冲突
     UPLOAD_TGZ=".scm-upload-$(date +%s).tgz"
-    tar -czf /tmp/scm-upload.tgz -T /tmp/scm-changed.txt
-    scp -q /tmp/scm-upload.tgz "$SERVER:$REMOTE_DIR/$UPLOAD_TGZ"
+    tar -czf "$DEPLOY_TMP"/scm-upload.tgz -T "$DEPLOY_TMP"/scm-changed.txt
+    scp -q "$DEPLOY_TMP"/scm-upload.tgz "$SERVER:$REMOTE_DIR/$UPLOAD_TGZ"
     ssh "$SERVER" "cd $REMOTE_DIR && tar -xzf $UPLOAD_TGZ && rm -f $UPLOAD_TGZ"
-    rm -f /tmp/scm-upload.tgz
+    rm -f "$DEPLOY_TMP"/scm-upload.tgz
 fi
 if [ "$REMOVED" -gt 0 ]; then
     REMOVED_TXT=".scm-removed-$(date +%s).txt"
-    scp -q /tmp/scm-removed.txt "$SERVER:$REMOTE_DIR/$REMOVED_TXT"
+    scp -q "$DEPLOY_TMP"/scm-removed.txt "$SERVER:$REMOTE_DIR/$REMOVED_TXT"
     ssh "$SERVER" "cd $REMOTE_DIR && while IFS= read -r f; do rm -f \"\$f\"; done < $REMOVED_TXT && rm -f $REMOVED_TXT"
 fi
 
