@@ -81,7 +81,7 @@ build_repo() {  # $1=名字 $2=仓目录 $3=FULL|NONE|模块列表
               (cd "$2" && "$MVN" clean deploy -DskipTests -P rdc) ;;
         NONE) echo "==> $1 无变更, 跳过" ;;
         *)    echo "==> $1 变更模块: $3"
-              (cd "$2" && "$MVN" deploy -DskipTests -P rdc -pl "$3" -am) ;;
+              (cd "$2" && "$MVN" clean deploy -DskipTests -P rdc -pl "$3" -am) ;;
     esac
 }
 
@@ -108,6 +108,20 @@ cd "$SCM_DIR"
 "$MVN" clean package -DskipTests
 rm -rf dist
 java -Djarmode=tools -jar "target/$JAR_NAME" extract --destination dist 2>/dev/null
+
+# 打包事故防御: lib 里"有源码资源但几乎没有 class"的模块 jar = 半成品, 直接中止不上传
+bad=""
+for j in dist/lib/*-SNAPSHOT.jar; do
+    counts=$(unzip -l "$j" | awk '/\.class$/ {c++} /\.java$/ {j++} END {print (c+0)" "(j+0)}')
+    if [ "${counts#* }" -ge 5 ] && [ "${counts%% *}" -le 1 ]; then
+        bad="$bad $(basename "$j")(class=${counts%% *}/java=${counts#* })"
+    fi
+done
+if [ -n "$bad" ]; then
+    echo "错误: 以下模块 jar 是半成品:$bad"
+    echo "原因通常是构建并发/缓存污染, 对对应模块单独 clean install 后重跑本脚本"
+    exit 1
+fi
 
 # 3. 增量上传 (本地 sha256 清单 vs 远端清单, 只传差异)
 echo "==> [4/4] 增量同步到 $SERVER:$REMOTE_DIR"
