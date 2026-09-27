@@ -77,3 +77,6 @@ src/main/resources/rebel.xml
 bootstrap-local-yzy.yml
 
 .deploy*-stamp
+#local-yzy
+AGENTS.md
+deploy-local.sh
