@@ -6,6 +6,8 @@ import com.newzkl.platform.base.biz.ai.domain.model.AiModelConfigDomain;
 import com.newzkl.platform.base.biz.ai.infrastructure.adapt.repository.AiModelRepositoryImpl;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelDTO;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelSaveReq;
+import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneCode;
+import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneDTO;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneSaveReq;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelType;
 import com.newzkl.platform.base.common.core.mybatis.MybatisPlusConfig;
@@ -143,8 +145,44 @@ class AiModelConfigDomainSaveTest {
         assertThat(rows).isEqualTo(1);
     }
 
+    /**
+     * 场景合并: 只提交新增场景, 既有场景保持不变; 停用场景传 enabled=false
+     */
+    @Transactional
+    @Test
+    void saveShouldMergeScenesAndKeepAbsentOnes() {
+        String modelCode = "IT_MERGE_" + System.currentTimeMillis();
+
+        Long id = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
+                AiModelType.IMAGE, null, List.of(
+                        newScene("WHITE_BG", "白底图", true, 4, List.of("1:1")),
+                        newScene("SCENE", "场景图", true, 4, List.of("1:1")))));
+
+        aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
+                AiModelType.IMAGE, null, List.of(newScene("SUIT", "商品套图", true, 4, List.of("1:1")))));
+
+        AiModelDTO merged = aiModelRepository.findById(id).orElseThrow();
+        assertThat(merged.getScenes()).extracting(AiModelSceneDTO::getSceneCode)
+                .containsExactlyInAnyOrder("WHITE_BG", "SCENE", "SUIT");
+
+        aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
+                AiModelType.IMAGE, null, List.of(newScene("WHITE_BG", "白底图", false, 4, List.of("1:1")))));
+
+        AiModelSceneDTO whiteBg = aiModelRepository.findById(id).orElseThrow().getScenes().stream()
+                .filter(scene -> "WHITE_BG".equals(scene.getSceneCode())).findFirst().orElseThrow();
+        assertThat(whiteBg.getEnabled()).isEqualTo(0);
+        assertThat(aiModelRepository.findEnabledScene(id, AiModelSceneCode.WHITE_BG)).isEmpty();
+        assertThat(aiModelRepository.findEnabledScene(id, AiModelSceneCode.SUIT)).isPresent();
+    }
+
     private static AiModelSceneSaveReq newScene(String sceneName, int inputImageCount, List<String> ratios) {
         return new AiModelSceneSaveReq("SCENE", sceneName, true, inputImageCount, 15,
+                List.of("jpg", "png"), 1000, ratios, List.of("2K","4K"), 4, null, null, null);
+    }
+
+    private static AiModelSceneSaveReq newScene(String sceneCode, String sceneName, boolean enabled,
+                                                int inputImageCount, List<String> ratios) {
+        return new AiModelSceneSaveReq(sceneCode, sceneName, enabled, inputImageCount, 15,
                 List.of("jpg", "png"), 1000, ratios, List.of("2K","4K"), 4, null, null, null);
     }
 
