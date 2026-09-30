@@ -1,0 +1,26 @@
+# building-scm 本地部署个性化配置模板
+#
+# 用法: 复制为 deploy.conf (同目录, 已 gitignore, 每人一份) 后按本机情况修改:
+#   cp deploy.conf.example deploy.conf
+#
+# deploy.sh 会 source 本文件, 请只用 KEY="value" 形式, 不要写 alias/function/命令
+# 路径用 Git Bash 风格, /d/... 对应 D:\...
+
+# 目标服务器与远端部署目录
+SERVER="root@124.70.145.191"
+REMOTE_DIR="/home/dev/platform-service-scm"
+
+# 本机三个仓库的绝对路径 (各人不同, 按自己目录改)
+BASE_DIR="/d/yzy/WorkSpace/multiple-project/Base"
+PLUGIN_DIR="/d/yzy/WorkSpace/multiple-project/Plugin"
+SCM_DIR="/d/yzy/WorkSpace/multiple-project/scm"
+
+# scm 打出来的薄 jar 名
+JAR_NAME="building-scm-1.0.0-SNAPSHOT.jar"
+
+# 登录密码: 推荐放环境变量 DEPLOY_PASS, 不写本文件, 避免随配置外泄
+#   持久化 (二选一, 重开终端生效):
+#     PowerShell: [Environment]::SetEnvironmentVariable('DEPLOY_PASS','你的密码','User')
+#     Git Bash  : echo 'export DEPLOY_PASS="你的密码"' >> ~/.bashrc && source ~/.bashrc
+# 下面 PASS 留空即可; 确需写文件时再填, 脚本里 DEPLOY_PASS 优先于 PASS
+PASS=""

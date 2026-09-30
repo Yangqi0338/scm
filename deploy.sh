@@ -11,17 +11,50 @@
 #
 # 机制: 分层解压 (薄 jar + lib/) + sha256 增量上传, 日常发版只传变化的文件
 # 注意: Base/Plugin 改了代码必须先构建 install/deploy, 否则 scm 打出来的包是旧的
+# 配置: 本机目录/服务器读同目录 deploy.conf (不提交), 密码建议放环境变量 DEPLOY_PASS 防泄露
 
 set -euo pipefail
 
-SERVER="root@124.70.145.191"
-REMOTE_DIR="/home/dev/platform-service-scm"
-BASE_DIR="/d/project/zhai/Base"
-PLUGIN_DIR="/d/project/zhai/Plugin"
-SCM_DIR="/d/project/zhai/building-scm"
-JAR_NAME="building-scm-1.0.0-SNAPSHOT.jar"
+# 本机目录/服务器配置放同目录 deploy.conf (已 gitignore, 每人一份); 密码用环境变量 DEPLOY_PASS
+# 首次使用: cp deploy.conf.example deploy.conf 后按本机情况修改
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+CONF="$SCRIPT_DIR/deploy.conf"
+if [ ! -f "$CONF" ]; then
+    echo "错误: 缺少本机配置 $CONF"
+    echo "请先执行 cp deploy.conf.example deploy.conf 并按本机目录/服务器/密码修改"
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "$CONF"
+
+missing=""
+for v in SERVER REMOTE_DIR BASE_DIR PLUGIN_DIR SCM_DIR JAR_NAME; do
+    eval "vval=\${$v:-}"
+    [ -n "$vval" ] || missing="$missing $v"
+done
+if [ -n "$missing" ]; then
+    echo "错误: $CONF 缺少配置:$missing"
+    exit 1
+fi
+
 STAMP_FILE="$SCM_DIR/.deploy-stamp"
 DEPLOY_TMP="$SCM_DIR/target/.deploy-tmp"
+
+# ---- 免密登录: 密码优先取环境变量 DEPLOY_PASS, 其次 deploy.conf 的 PASS (都空则回退交互输入) ----
+PASS="${DEPLOY_PASS:-${PASS:-}}"
+export DEPLOY_PASS="$PASS"   # 供 ssh askpass 反向调用自身时继承
+SELF="$SCRIPT_DIR/$(basename "$0")"
+# 本脚本兼任 askpass 助手: ssh 反向调用自身并带上 DEPLOY_ASKPASS=1 时, 直接输出密码
+if [ "${DEPLOY_ASKPASS:-}" = "1" ]; then
+    printf '%s\n' "$PASS"
+    exit 0
+fi
+if [ -n "$PASS" ]; then
+    export DEPLOY_ASKPASS=1 SSH_ASKPASS="$SELF" SSH_ASKPASS_REQUIRE=force
+    echo "认证方式: 环境变量/配置内置密码 (免交互)"
+else
+    echo "认证方式: 密码为空, 回退为交互输入密码"
+fi
 
 MVN=$(command -v mvnd || command -v mvn)
 echo "构建工具: $MVN"
@@ -154,7 +187,9 @@ if [ "$REMOVED" -gt 0 ]; then
 fi
 
 # 4. 同步服务器启停脚本并重启
-scp -q "$SCM_DIR/deploy-server.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
+# 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
+tr -d '\r' < "$SCM_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
+scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
 ssh "$SERVER" "cd $REMOTE_DIR && sh deploy.sh restart"
 
 # 5. 记录本次部署的 commit 基线 (供下次自动检测 diff)

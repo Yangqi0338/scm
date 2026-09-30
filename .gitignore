@@ -79,4 +79,4 @@ bootstrap-local-yzy.yml
 .deploy*-stamp
 #local-yzy
 AGENTS.md
-deploy-local.sh
+deploy.conf
