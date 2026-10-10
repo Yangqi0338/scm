@@ -155,7 +155,7 @@ class AiModelConfigDomainSaveTest {
 
         Long id = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
                 AiModelType.IMAGE, null, List.of(
-                        newScene("WHITE_BG", "白底图", true, 4, List.of("1:1")),
+                        newScene("WHITE_BG", "白底图", true, 1, List.of()),
                         newScene("SCENE", "场景图", true, 4, List.of("1:1")))));
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
@@ -166,7 +166,7 @@ class AiModelConfigDomainSaveTest {
                 .containsExactlyInAnyOrder("WHITE_BG", "SCENE", "SUIT");
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
-                AiModelType.IMAGE, null, List.of(newScene("WHITE_BG", "白底图", false, 4, List.of("1:1")))));
+                AiModelType.IMAGE, null, List.of(newScene("WHITE_BG", "白底图", false, 1, List.of()))));
 
         AiModelSceneDTO whiteBg = aiModelRepository.findById(id).orElseThrow().getScenes().stream()
                 .filter(scene -> "WHITE_BG".equals(scene.getSceneCode())).findFirst().orElseThrow();
@@ -177,13 +177,16 @@ class AiModelConfigDomainSaveTest {
 
     private static AiModelSceneSaveReq newScene(String sceneName, int inputImageCount, List<String> ratios) {
         return new AiModelSceneSaveReq("SCENE", sceneName, true, inputImageCount, 15,
-                List.of("jpg", "png"), 1000, ratios, List.of("2K","4K"), 4, null, null, null);
+                List.of("jpg", "png"), 1000, ratios, List.of("2K", "4K"), 4, null, null, null);
     }
 
     private static AiModelSceneSaveReq newScene(String sceneCode, String sceneName, boolean enabled,
                                                 int inputImageCount, List<String> ratios) {
+        // 分辨率仅场景图支持, 背景提示词上限仅白底图为 500
+        List<String> resolutions = "SCENE".equals(sceneCode) ? List.of("2K", "4K") : List.of();
+        int descriptionLimit = "WHITE_BG".equals(sceneCode) ? 500 : 1000;
         return new AiModelSceneSaveReq(sceneCode, sceneName, enabled, inputImageCount, 15,
-                List.of("jpg", "png"), 1000, ratios, List.of("2K","4K"), 4, null, null, null);
+                List.of("jpg", "png"), descriptionLimit, ratios, resolutions, 4, null, null, null);
     }
 
     /**
