@@ -4,12 +4,11 @@ import cn.hutool.json.JSONUtil;
 import com.newzkl.platform.base.biz.ai.domain.adapt.repository.AiModelRepository;
 import com.newzkl.platform.base.biz.ai.domain.model.AiModelConfigDomain;
 import com.newzkl.platform.base.biz.ai.infrastructure.adapt.repository.AiModelRepositoryImpl;
+import com.newzkl.platform.base.biz.ai.model.enums.AiEnum;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelDTO;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelSaveReq;
-import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneCode;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneDTO;
 import com.newzkl.platform.base.biz.ai.model.model.AiModelSceneSaveReq;
-import com.newzkl.platform.base.biz.ai.model.model.AiModelType;
 import com.newzkl.platform.base.common.core.mybatis.MybatisPlusConfig;
 import com.newzkl.platform.base.common.ddd.utils.AutoFillFieldValueConfig;
 import jakarta.annotation.Resource;
@@ -58,7 +57,7 @@ class AiModelConfigDomainSaveTest {
         String icon = "https://zztp.zzxyg88.com/aiTaiwan/17906488730385jtsifmr.png";
 
         Long id = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "通用生图模型", "HUIWA",
-                AiModelType.IMAGE, icon, List.of(newScene("场景图", 4, List.of("1:1", "16:9")))));
+                AiEnum.ModelType.IMAGE, icon, List.of(newScene("场景图", 4, List.of("1:1", "16:9")))));
 
         assertThat(id).isNotNull();
 
@@ -76,7 +75,7 @@ class AiModelConfigDomainSaveTest {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         countDownLatch.await();
 //        assertThat(saved.getModelCode()).isEqualTo(modelCode);
-//        assertThat(saved.getModelType()).isEqualTo(AiModelType.IMAGE);
+//        assertThat(saved.getModelType()).isEqualTo(AiEnum.ModelType.IMAGE);
 //        assertThat(saved.getIcon()).isEqualTo(icon);
 //        assertThat(saved.getScenes()).hasSize(1);
 //        AiModelSceneDTO scene = saved.getScenes().get(0);
@@ -98,10 +97,10 @@ class AiModelConfigDomainSaveTest {
         String firstIcon = "https://cdn.test/icon-a.png";
 
         Long id = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "初始名称", "HUIWA",
-                AiModelType.IMAGE, firstIcon, List.of(newScene("场景图", 4, List.of("1:1")))));
+                AiEnum.ModelType.IMAGE, firstIcon, List.of(newScene("场景图", 4, List.of("1:1")))));
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "更新后名称", "HUIWA",
-                AiModelType.IMAGE, null, List.of(newScene("场景图·改", 3, List.of("1:1", "4:3")))));
+                AiEnum.ModelType.IMAGE, null, List.of(newScene("场景图·改", 3, List.of("1:1", "4:3")))));
 
         AiModelDTO updated = aiModelRepository.findById(id).orElseThrow();
         assertThat(updated.getModelName()).isEqualTo("更新后名称");
@@ -111,7 +110,7 @@ class AiModelConfigDomainSaveTest {
         assertThat(updated.getScenes().get(0).getRatios()).containsExactly("1:1", "4:3");
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "更新后名称", "HUIWA",
-                AiModelType.IMAGE, "https://cdn.test/icon-b.png",
+                AiEnum.ModelType.IMAGE, "https://cdn.test/icon-b.png",
                 List.of(newScene("场景图·改", 3, List.of("1:1", "4:3")))));
 
         assertThat(aiModelRepository.findById(id).orElseThrow().getIcon())
@@ -128,9 +127,9 @@ class AiModelConfigDomainSaveTest {
         String icon = "https://cdn.test/icon-a.png";
 
         Long first = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "初始名称", "HUIWA",
-                AiModelType.IMAGE, icon, List.of(newScene("场景图", 4, List.of("1:1")))));
+                AiEnum.ModelType.IMAGE, icon, List.of(newScene("场景图", 4, List.of("1:1")))));
         Long second = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "改名后名称", "HUIWA",
-                AiModelType.IMAGE, null, List.of(newScene("场景图", 2, List.of("1:1")))));
+                AiEnum.ModelType.IMAGE, null, List.of(newScene("场景图", 2, List.of("1:1")))));
 
         assertThat(second).isEqualTo(first);
 
@@ -154,25 +153,25 @@ class AiModelConfigDomainSaveTest {
         String modelCode = "IT_MERGE_" + System.currentTimeMillis();
 
         Long id = aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
-                AiModelType.IMAGE, null, List.of(
+                AiEnum.ModelType.IMAGE, null, List.of(
                         newScene("WHITE_BG", "白底图", true, 1, List.of()),
                         newScene("SCENE", "场景图", true, 4, List.of("1:1")))));
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
-                AiModelType.IMAGE, null, List.of(newScene("SUIT", "商品套图", true, 4, List.of("1:1")))));
+                AiEnum.ModelType.IMAGE, null, List.of(newScene("SUIT", "商品套图", true, 4, List.of("1:1")))));
 
         AiModelDTO merged = aiModelRepository.findById(id).orElseThrow();
         assertThat(merged.getScenes()).extracting(AiModelSceneDTO::getSceneCode)
                 .containsExactlyInAnyOrder("WHITE_BG", "SCENE", "SUIT");
 
         aiModelConfigDomain.save(new AiModelSaveReq(modelCode, "合并测试模型", "HUIWA",
-                AiModelType.IMAGE, null, List.of(newScene("WHITE_BG", "白底图", false, 1, List.of()))));
+                AiEnum.ModelType.IMAGE, null, List.of(newScene("WHITE_BG", "白底图", false, 1, List.of()))));
 
         AiModelSceneDTO whiteBg = aiModelRepository.findById(id).orElseThrow().getScenes().stream()
                 .filter(scene -> "WHITE_BG".equals(scene.getSceneCode())).findFirst().orElseThrow();
         assertThat(whiteBg.getEnabled()).isEqualTo(0);
-        assertThat(aiModelRepository.findEnabledScene(id, AiModelSceneCode.WHITE_BG)).isEmpty();
-        assertThat(aiModelRepository.findEnabledScene(id, AiModelSceneCode.SUIT)).isPresent();
+        assertThat(aiModelRepository.findEnabledScene(id, AiEnum.ModelSceneCode.WHITE_BG)).isEmpty();
+        assertThat(aiModelRepository.findEnabledScene(id, AiEnum.ModelSceneCode.SUIT)).isPresent();
     }
 
     private static AiModelSceneSaveReq newScene(String sceneName, int inputImageCount, List<String> ratios) {
