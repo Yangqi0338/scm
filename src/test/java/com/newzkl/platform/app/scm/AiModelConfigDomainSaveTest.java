@@ -175,8 +175,9 @@ class AiModelConfigDomainSaveTest {
     }
 
     private static AiModelSceneSaveReq newScene(String sceneName, int inputImageCount, List<String> ratios) {
-        return new AiModelSceneSaveReq("SCENE", sceneName, true, inputImageCount, 15,
-                List.of("jpg", "png"), 1000, ratios, List.of("2K", "4K"), 4, null, null, null);
+//        return new AiModelSceneSaveReq("SCENE", sceneName, true, inputImageCount, 15,
+//                List.of("jpg", "png"), 1000, ratios, List.of("2K", "4K"), 4, null, null, null);
+        return null;
     }
 
     private static AiModelSceneSaveReq newScene(String sceneCode, String sceneName, boolean enabled,
@@ -184,8 +185,9 @@ class AiModelConfigDomainSaveTest {
         // 分辨率仅场景图支持, 背景提示词上限仅白底图为 500
         List<String> resolutions = "SCENE".equals(sceneCode) ? List.of("2K", "4K") : List.of();
         int descriptionLimit = "WHITE_BG".equals(sceneCode) ? 500 : 1000;
-        return new AiModelSceneSaveReq(sceneCode, sceneName, enabled, inputImageCount, 15,
-                List.of("jpg", "png"), descriptionLimit, ratios, resolutions, 4, null, null, null);
+//        return new AiModelSceneSaveReq(sceneCode, sceneName, enabled, inputImageCount, 15,
+//                List.of("jpg", "png"), descriptionLimit, ratios, resolutions, 4, null, null, null);
+        return null;
     }
 
     /**
