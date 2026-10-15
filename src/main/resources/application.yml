@@ -1,3 +1,34 @@
+spring:
+  application:
+    name: scm
+  main:
+    allow-bean-definition-overriding: true
+    allow-circular-references: true
+  cloud:
+    nacos:
+      discovery:
+        group: ${nacos.discovery.group:DEFAULT_GROUP}
+        server-addr: ${nacos.addr:124.70.145.191:8848}
+        namespace: ${nacos.namespace:platform-service}
+      config:
+        server-addr: ${nacos.addr:124.70.145.191:8848}
+        namespace: ${nacos.namespace:platform-service}
+        file-extension: yml
+        group: ${nacos.config.group:DEFAULT_GROUP}
+  # Spring Cloud Alibaba 2025.0.0.0: shared-configs → spring.config.import
+  # 须写在 application.yml: 远端为本文件子 import, application-{profile}.yml 可覆盖远端(preference 默认 LOCAL)
+  config:
+    import:
+      - nacos:scm.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-db.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-thirdParty.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-web.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-share-config.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-gateway.yml?group=DEFAULT_GROUP&refresh=true
+
+server:
+  port: 9001
+
 platform:
   sys:
     version: '@project.version@'
