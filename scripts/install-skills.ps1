@@ -41,6 +41,17 @@ $targets = switch ($Agent) {
 }
 $targets = @($targets | Where-Object { $_ })
 if (!$targets) { throw 'No Codex or Claude Code installation detected.' }
+$obsoleteDddSkills = @('ddd-action', 'ddd-application', 'ddd-domain', 'ddd-infrastructure', 'ddd-model', 'ddd-utils')
+foreach ($target in $targets) {
+    foreach ($name in $obsoleteDddSkills) {
+        $installedSkill = Join-Path (Join-Path $target.Path $name) 'SKILL.md'
+        if ((Test-Path -LiteralPath $installedSkill) -and
+            (Select-String -LiteralPath $installedSkill -Pattern '^author: project-platform$' -Quiet -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath (Split-Path -Parent $installedSkill) -Recurse -Force
+            Write-Output "Removed obsolete generated skill $name -> $($target.Name)"
+        }
+    }
+}
 foreach ($source in $sources) {
     foreach ($target in $targets) {
         $destination = Join-Path $target.Path $source.Directory.Name
