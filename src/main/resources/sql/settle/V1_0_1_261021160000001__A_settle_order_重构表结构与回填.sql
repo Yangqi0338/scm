@@ -1,5 +1,5 @@
 -- ============================================================================
--- 9402 结算表重构: settle_order_wait → settle_order + settle_order_item
+-- 9402 结算表重构: settle_order_wait → settle_order (明细落 settle_order_item JSON 列)
 --   settle_record 总览 / settle_record_item 按"结算类型×SPU" 汇总 (去 JSON)
 --
 -- 本文件: 结构变更 + 历史数据回填 (旧表留档 settle_order_wait_bak, 下一版再 DROP)
@@ -33,6 +33,7 @@ CREATE TABLE `settle_order` (
   `sku_count` int NULL DEFAULT 0 COMMENT '件数合计',
   `settle_time` datetime NULL COMMENT '结算时间',
   `remark` varchar(255) NULL COMMENT '撤销/作废原因',
+  `settle_order_item` json NULL COMMENT '订单明细JSON(商品/运费/冲正, 替代原 settle_order_item 表)',
   `executor` json NULL COMMENT '操作人',
   `creator_id` bigint NULL COMMENT '创建人',
   `create_time` datetime NULL COMMENT '创建时间',
@@ -46,42 +47,11 @@ CREATE TABLE `settle_order` (
   KEY `idx_settle_order_reverse_of` (`source_settle_record_id`)
 ) COMMENT='待结算订单(订单级)';
 
-CREATE TABLE `settle_order_item` (
-  `id` bigint NOT NULL,
-  `settle_order_id` bigint NOT NULL COMMENT '所属待结算订单ID',
-  `order_no` varchar(64) NOT NULL COMMENT '交易单号(冗余)',
-  `sku_order_id` bigint NULL DEFAULT 0 COMMENT 'SKU订单ID(运费行=0)',
-  `sku_order_no` varchar(64) NULL COMMENT 'SKU订单业务号',
-  `spu_id` bigint NULL,
-  `sku_id` bigint NULL,
-  `spu_name` varchar(255) NULL COMMENT 'SPU名称快照',
-  `sku_name` varchar(255) NULL COMMENT 'SKU名称快照',
-  `sku_attr` varchar(1024) NULL COMMENT 'SKU规格快照',
-  `spu_img` varchar(512) NULL COMMENT 'SPU图片快照',
-  `item_source` tinyint NOT NULL DEFAULT 0 COMMENT '0商品 1运费 2售后冲正',
-  `sku_count` int NULL DEFAULT 0 COMMENT '件数',
-  `unit_price` bigint NULL DEFAULT 0 COMMENT '采购单价(分)',
-  `goods_amount` bigint NULL DEFAULT 0 COMMENT '货款金额(分)',
-  `freight_amount` bigint NULL DEFAULT 0 COMMENT '运费金额(分)',
-  `refund_amount` bigint NULL DEFAULT 0 COMMENT '售后冲正金额(分,正数)',
-  `settle_money` bigint NULL DEFAULT 0 COMMENT '应结金额(分,冲正为负)',
-  `refund_id` bigint NOT NULL DEFAULT 0 COMMENT '售后单ID(冲正行;其它0)',
-  `executor` json NULL,
-  `creator_id` bigint NULL,
-  `create_time` datetime NULL,
-  `update_time` datetime NULL,
-  `del_flag` int NULL DEFAULT 0,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_settle_order_item` (`settle_order_id`,`item_source`,`sku_order_id`,`refund_id`),
-  KEY `idx_settle_order_item_order` (`order_no`),
-  KEY `idx_settle_order_item_spu_sku` (`spu_id`,`sku_id`),
-  KEY `idx_settle_order_item_refund` (`refund_id`)
-) COMMENT='待结算订单明细(金额字段, 无JSON)';
 
 -- ---------------------------------------------------------------------------
--- 2. 历史数据回填: 旧 wait 行(一SKU一行) → settle_order(一订单一行) + item(一行)
+-- 2. 历史数据回填: 旧 wait 行(一SKU一行) → settle_order(一订单一行)
 --    映射: type 0/1 → scene=0, reverse_ref=0; type 2 → scene=1, reverse_ref=refund_id
---    settle_order.id = 该组旧行最小 ID; item.id = 旧行 ID (两表主键互不影响)
+--    settle_order.id = 该组旧行最小 ID; 明细统一走 settle_order.settle_order_item JSON (旧明细表不迁移)
 -- ---------------------------------------------------------------------------
 INSERT INTO `settle_order`
   (`id`,`supplier_id`,`order_no`,`settle_date`,`settle_scene`,`reverse_ref`,`settle_type`,`trigger_node`,
@@ -118,38 +88,9 @@ GROUP BY w.`order_no`,
          CASE WHEN w.`type` = 2 THEN 1 ELSE 0 END,
          CASE WHEN w.`type` = 2 THEN COALESCE(w.`refund_id`,0) ELSE 0 END;
 
-INSERT INTO `settle_order_item`
-  (`id`,`settle_order_id`,`order_no`,`sku_order_id`,`sku_order_no`,`spu_id`,`sku_id`,
-   `spu_name`,`sku_name`,`sku_attr`,`spu_img`,`item_source`,`sku_count`,`unit_price`,
-   `goods_amount`,`freight_amount`,`refund_amount`,`settle_money`,`refund_id`,
-   `create_time`,`update_time`,`del_flag`)
-SELECT
-  w.`id`,
-  m.`id` AS settle_order_id,
-  w.`order_no`,
-  COALESCE(w.`sku_order_id`,0),
-  NULL,
-  w.`spu_id`,
-  w.`sku_id`,
-  NULL, NULL, NULL, NULL,
-  COALESCE(w.`type`,0) AS item_source,
-  COALESCE(w.`sku_count`,0),
-  0,
-  CASE WHEN w.`type` = 0 THEN COALESCE(w.`order_money`,0) ELSE 0 END,
-  CASE WHEN w.`type` = 1 THEN COALESCE(w.`order_money`,0) ELSE 0 END,
-  CASE WHEN w.`type` = 2 THEN COALESCE(w.`order_money`,0) ELSE 0 END,
-  CASE WHEN w.`type` = 2 THEN -COALESCE(w.`order_money`,0) ELSE COALESCE(w.`order_money`,0) END,
-  COALESCE(w.`refund_id`,0),
-  w.`create_time`,
-  NOW(),
-  0
-FROM `settle_order_wait_bak` w
-JOIN `settle_order` m
-  ON m.`order_no` = w.`order_no`
- AND m.`settle_scene` = CASE WHEN w.`type` = 2 THEN 1 ELSE 0 END
- AND m.`reverse_ref` = CASE WHEN w.`type` = 2 THEN COALESCE(w.`refund_id`,0) ELSE 0 END
-WHERE w.`del_flag` = 0
-  AND NOT EXISTS (SELECT 1 FROM `settle_order_item` i WHERE i.`id` = w.`id`);
+-- 明细改为 settle_order.settle_order_item JSON 列, 旧表仅保留兼容后 DROP
+DROP TABLE IF EXISTS `settle_order_item`;
+
 
 -- ---------------------------------------------------------------------------
 -- 3. settle_record: 归属日期 (一天一供应商一单) + 结算单明细去 JSON
@@ -192,8 +133,8 @@ SET i.`settle_source` = 2,
     i.`settle_money` = COALESCE(i.`settle_money`,0)
 WHERE r.`record_type` = 1;
 
--- 历史 JSON 明细: 仅金额/件数可回填 (JSON 无 orderNo/skuId, 无法落到 settle_order_item),
--- 新旧数据口径见 94/11-settle-order-impl.md 「历史 JSON 回填边界」。
+-- 历史 JSON 明细: 仅金额/件数可回填 (JSON 无 orderNo/skuId, 无法落到新 JSON 明细),
+-- 旧 settle_order_item 表不迁移, 直接 DROP; 新旧数据口径见 94/11-settle-order-impl.md。
 ALTER TABLE `settle_record_item` DROP COLUMN `sku_settle_detail`;
 
 -- ---------------------------------------------------------------------------
@@ -211,7 +152,8 @@ RENAME TABLE `settle_goods` TO `settle_goods_bak`;
 --     DROP COLUMN refund_amount, DROP COLUMN freight_amount,
 --     DROP COLUMN goods_amount, DROP COLUMN goods_num, DROP COLUMN settle_source;
 --   ALTER TABLE settle_record DROP INDEX idx_settle_record_supplier_date, DROP COLUMN settle_date;
---   DROP TABLE settle_order_item;
+--   ALTER TABLE settle_order DROP COLUMN settle_order_item;
 --   DROP TABLE settle_order;
 --   RENAME TABLE settle_order_wait_bak TO settle_order_wait;
 -- ---------------------------------------------------------------------------
+
