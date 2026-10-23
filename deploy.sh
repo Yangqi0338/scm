@@ -186,10 +186,14 @@ if [ "$REMOVED" -gt 0 ]; then
     ssh "$SERVER" "cd $REMOTE_DIR && while IFS= read -r f; do rm -f \"\$f\"; done < $REMOVED_TXT && rm -f $REMOVED_TXT"
 fi
 
-# 4. 同步服务器启停脚本并重启
+# 4. 同步服务器启停/排障脚本并重启
 # 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
 tr -d '\r' < "$SCM_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
 scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
+# 同步只读排障脚本; 远端统一 LF 与可执行权限
+tr -d '\r' < "$SCM_DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
+scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
+ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
 ssh "$SERVER" "cd $REMOTE_DIR && sh deploy.sh restart"
 
 # 5. 记录本次部署的 commit 基线 (供下次自动检测 diff)
