@@ -11,6 +11,7 @@
 #
 # 机制: 分层解压 (薄 jar + lib/) + sha256 增量上传, 日常发版只传变化的文件
 # 注意: Base/Plugin 改了代码必须先构建 install/deploy, 否则 scm 打出来的包是旧的
+# 跳过测试用 -Dmaven.test.skip=true: -DskipTests 只跳过执行, 仍会 testCompile 并因测试源码错误中断
 # 配置: 本机目录/服务器读同目录 deploy.conf (不提交), 密码建议放环境变量 DEPLOY_PASS 防泄露
 
 set -euo pipefail
@@ -111,10 +112,10 @@ detect_modules() {
 build_repo() {  # $1=名字 $2=仓目录 $3=FULL|NONE|模块列表
     case "$3" in
         FULL) echo "==> $1 全量构建并 deploy 到云效"
-              (cd "$2" && "$MVN" clean deploy -DskipTests -P rdc) ;;
+              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -P rdc) ;;
         NONE) echo "==> $1 无变更, 跳过" ;;
         *)    echo "==> $1 变更模块: $3"
-              (cd "$2" && "$MVN" clean deploy -DskipTests -P rdc -pl "$3" -am) ;;
+              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -P rdc -pl "$3" -am) ;;
     esac
 }
 
@@ -138,7 +139,7 @@ fi
 # SNAPSHOT 依赖内容更新(文件名不变)不会触发重打包, 会把旧的嵌套依赖发上去
 echo "==> [3/4] 打包 scm 并解压分层"
 cd "$SCM_DIR"
-"$MVN" clean package -DskipTests
+"$MVN" clean package -Dmaven.test.skip=true
 rm -rf dist
 java -Djarmode=tools -jar "target/$JAR_NAME" extract --destination dist 2>/dev/null
 

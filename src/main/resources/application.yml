@@ -32,3 +32,6 @@ server:
 platform:
   sys:
     version: '@project.version@'
+  banner:
+    max-enabled-count:
+      LECTURER_COURSE: 5
