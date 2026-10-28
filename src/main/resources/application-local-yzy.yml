@@ -19,3 +19,5 @@ dubbo:
 auto-table:
   # 覆盖 Nacos platform-db.yml 中的 enable: false
   enable: true
+  record-sql:
+    enable: false
