@@ -74,7 +74,6 @@ app-test/
 
 src/main/resources/sql/*/*_data.sql
 src/main/resources/rebel.xml
-application-local-yzy.yml
 
 .deploy*-stamp
 #local-yzy
