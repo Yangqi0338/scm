@@ -92,7 +92,8 @@ detect_modules() {
     if [ -z "$stamp" ] || ! git -C "$repo" cat-file -e "${stamp}^{commit}" 2>/dev/null; then
         echo "FULL"; return   # 无 stamp 或 stamp 失效(切分支/重clone), 兜底全量
     fi
-    files=$( { git -C "$repo" diff --name-only "$stamp"; git -C "$repo" ls-files --others --exclude-standard; } | sort -u )
+    # quotePath=false: 中文/特殊字符文件名默认会被 git 加引号转义, 导致下方 dirname 向上找不到 pom 而误判 FULL
+    files=$( { git -C "$repo" -c core.quotePath=false diff --name-only "$stamp"; git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u )
     if [ -z "$files" ]; then
         echo "NONE"; return
     fi
@@ -109,13 +110,15 @@ detect_modules() {
     printf '%b' "$mods" | sort -u | paste -sd,
 }
 
+# 必须禁用 maven build cache: 命中缓存会还原出 0 class 的空壳 jar(如 ddd-model),
+# 下游模块编译报"程序包不存在"; clean 无法绕过, 只有该参数能强制真编译
 build_repo() {  # $1=名字 $2=仓目录 $3=FULL|NONE|模块列表
     case "$3" in
         FULL) echo "==> $1 全量构建并 deploy 到云效"
-              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -P rdc) ;;
+              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -Dmaven.build.cache.enabled=false -P rdc) ;;
         NONE) echo "==> $1 无变更, 跳过" ;;
         *)    echo "==> $1 变更模块: $3"
-              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -P rdc -pl "$3" -am) ;;
+              (cd "$2" && "$MVN" clean deploy -Dmaven.test.skip=true -Dmaven.build.cache.enabled=false -P rdc -pl "$3" -am) ;;
     esac
 }
 
