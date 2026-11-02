@@ -6,6 +6,9 @@ spring:
         port: 8087
         namespace: scm-dev
         group: gzr
+  data:
+    redis:
+      host: 124.70.145.191
 
 dubbo:
   registry:
