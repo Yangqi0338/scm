@@ -98,6 +98,10 @@
             <artifactId>plugin-blockchain</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-notification</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
