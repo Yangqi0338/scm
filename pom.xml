@@ -148,14 +148,13 @@
             <artifactId>biz-ai-infrastructure</artifactId>
         </dependency>
 
-        <!-- 身份 plugin 装配 (部署级身份开关: 装哪几个 = 支持哪些身份) -->
         <dependency>
             <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-hdh</artifactId>
+            <artifactId>plugin-scm</artifactId>
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-openapi</artifactId>
+            <artifactId>plugin-openapi-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
