@@ -29,7 +29,7 @@ fi
 . "$CONF"
 
 missing=""
-for v in SERVER REMOTE_DIR BASE_DIR PLUGIN_DIR SCM_DIR JAR_NAME; do
+for v in SERVER REMOTE_DIR BASE_DIR PLUGIN_DIR DIR JAR_NAME; do
     eval "vval=\${$v:-}"
     [ -n "$vval" ] || missing="$missing $v"
 done
@@ -38,8 +38,8 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-STAMP_FILE="$SCM_DIR/.deploy-stamp"
-DEPLOY_TMP="$SCM_DIR/target/.deploy-tmp"
+STAMP_FILE="$DIR/.deploy-stamp"
+DEPLOY_TMP="$DIR/target/.deploy-tmp"
 
 # ---- 免密登录: 密码优先取环境变量 DEPLOY_PASS, 其次 deploy.conf 的 PASS (都空则回退交互输入) ----
 PASS="${DEPLOY_PASS:-${PASS:-}}"
@@ -141,7 +141,7 @@ fi
 # 注意: 必须 clean —— 裸 package 时 maven-jar-plugin 检测归档无变化会跳过写入,
 # SNAPSHOT 依赖内容更新(文件名不变)不会触发重打包, 会把旧的嵌套依赖发上去
 echo "==> [3/4] 打包 scm 并解压分层"
-cd "$SCM_DIR"
+cd "$DIR"
 "$MVN" clean package -Dmaven.test.skip=true
 rm -rf dist
 java -Djarmode=tools -jar "target/$JAR_NAME" extract --destination dist 2>/dev/null
@@ -192,10 +192,10 @@ fi
 
 # 4. 同步服务器启停/排障脚本并重启
 # 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
-tr -d '\r' < "$SCM_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
+tr -d '\r' < "$DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
 scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
 # 同步只读排障脚本; 远端统一 LF 与可执行权限
-tr -d '\r' < "$SCM_DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
+tr -d '\r' < "$DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
 scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
 ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
 ssh "$SERVER" "cd $REMOTE_DIR && sh deploy.sh restart"

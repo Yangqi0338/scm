@@ -14,12 +14,28 @@
 
 set -euo pipefail
 
-SERVER="root@115.120.251.147"
-REMOTE_DIR="/home/prod/platform-service-scm"
-BASE_DIR="/d/project/zhai/Base"
-PLUGIN_DIR="/d/project/zhai/Plugin"
-SCM_DIR="/d/project/zhai/building-scm"
-JAR_NAME="building-scm-1.0.0-SNAPSHOT.jar"
+# 本机目录/服务器配置放同目录 deploy.conf (已 gitignore, 每人一份); 密码用环境变量 DEPLOY_PASS
+# 首次使用: cp deploy.conf.example deploy.conf 后按本机情况修改
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+CONF="$SCRIPT_DIR/deploy-prod.conf"
+if [ ! -f "$CONF" ]; then
+    echo "错误: 缺少本机配置 $CONF"
+    echo "请先执行 cp deploy.conf.example deploy-prod.conf 并按本机目录/服务器/密码修改"
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "$CONF"
+
+missing=""
+for v in SERVER REMOTE_DIR BASE_DIR PLUGIN_DIR DIR JAR_NAME; do
+    eval "vval=\${$v:-}"
+    [ -n "$vval" ] || missing="$missing $v"
+done
+if [ -n "$missing" ]; then
+    echo "错误: $CONF 缺少配置:$missing"
+    exit 1
+fi
+
 STAMP_FILE="$SCM_DIR/.deploy-prod-stamp"
 DEPLOY_TMP="$SCM_DIR/target/.deploy-tmp"
 

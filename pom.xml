@@ -4,11 +4,11 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <artifactId>building-scm</artifactId>
+    <artifactId>scm</artifactId>
     <version>${scm.revision}</version>
     <packaging>jar</packaging>
-    <name>building-scm</name>
-    <description>building-scm - SCM 后端入口 starter (聚合 Base biz-action + 装配身份 plugin)</description>
+    <name>scm</name>
+    <description>scm - SCM 后端入口 starter (聚合 Base biz-action + 装配身份 plugin)</description>
 
     <parent>
         <groupId>com.newzkl.platform</groupId>

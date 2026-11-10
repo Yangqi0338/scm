@@ -195,7 +195,7 @@ $name 属于 **$kind**。本文件面向人维护；AI 施工规则以同目录 
 
 ## 维护方式
 
-新增能力先补 rules/docs/ 中的事实资料，再在 SKILL.md 的能力总览中登记入口。端点和 Mermaid 只写已由 CodeGraph 或源码确认的内容。规则变化同步本单元 rules/；安装副本由 building-scm/scripts/install-skills.ps1 分发。
+新增能力先补 rules/docs/ 中的事实资料，再在 SKILL.md 的能力总览中登记入口。端点和 Mermaid 只写已由 CodeGraph 或源码确认的内容。规则变化同步本单元 rules/；安装副本由 scm/scripts/install-skills.ps1 分发。
 "@
     $designPath = Join-Path $target.FullName 'DESIGN.md'
     if (-not (Test-Path -LiteralPath $designPath)) {

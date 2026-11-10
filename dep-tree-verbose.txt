@@ -1,4 +1,4 @@
-com.newzkl.platform:building-scm:jar:1.0.0-SNAPSHOT
+com.newzkl.platform:scm:jar:1.0.0-SNAPSHOT
 +- com.newzkl.platform.Base.core:core-job-infrastructure:jar:1.0.1-SNAPSHOT:compile
 |  +- com.newzkl.platform.Base.core:core-job-domain:jar:1.0.1-SNAPSHOT:compile (version managed from 1.0.1-SNAPSHOT)
 |  |  +- com.newzkl.platform.Base.core:core-job-model:jar:1.0.1-SNAPSHOT:compile (version managed from 1.0.1-SNAPSHOT)

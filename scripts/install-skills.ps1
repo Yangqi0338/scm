@@ -10,7 +10,7 @@ $excluded = @('.git', 'target', 'node_modules', '.claude', '.agents', '.codex', 
 $roots = @(
     (Join-Path $root 'Base'),
     (Join-Path $root 'Plugin'),
-    (Join-Path $root 'building-scm')
+    (Join-Path $root 'scm')
 ) | Where-Object { Test-Path -LiteralPath $_ }
 
 function Find-Skills([string]$Start) {
