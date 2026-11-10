@@ -50,29 +50,101 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- ===== 原 plugin-channel 依赖 ===== -->
         <dependency>
-            <groupId>com.newzkl.platform.Base.core</groupId>
-            <artifactId>core-job-infrastructure</artifactId>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-account-action</artifactId>
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform.Base</groupId>
-            <artifactId>biz-goods-infrastructure</artifactId>
+            <artifactId>biz-account-infrastructure</artifactId>
         </dependency>
-
         <dependency>
-            <groupId>com.newzkl.platform.Base.core</groupId>
-            <artifactId>core-db-migrate-infrastructure</artifactId>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-auth-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-auth-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-content-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-content-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-finance-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-finance-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-goods-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-market-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-market-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-order-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-order-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-store-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-store-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-sys-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-sys-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-user-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-user-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-course-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-course-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-ai-action</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform.Base</groupId>
+            <artifactId>biz-ai-infrastructure</artifactId>
         </dependency>
 
         <!-- 身份 plugin 装配 (部署级身份开关: 装哪几个 = 支持哪些身份) -->
-        <dependency>
-            <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-channel</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-supplier</artifactId>
-        </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-hdh</artifactId>
