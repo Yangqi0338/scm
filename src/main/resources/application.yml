@@ -27,7 +27,7 @@ spring:
       - nacos:platform-gateway.yml?group=DEFAULT_GROUP&refresh=true
 
 server:
-  port: 9001
+  port: 9002
 
 platform:
   sys:

@@ -29,3 +29,9 @@ platform:
         gatewayUrl: http://ba224558.natappfree.cc
         translate:
         officialChannelId: 803123106305605
+
+xxl:
+  job:
+    executor:
+      appName: block-chain   # 注册到 admin 的执行器分组名
+      port: 9002             # 本机执行器端口
