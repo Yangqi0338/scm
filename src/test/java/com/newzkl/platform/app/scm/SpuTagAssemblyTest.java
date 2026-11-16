@@ -2,6 +2,7 @@ package com.newzkl.platform.app.scm;
 
 import com.newzkl.platform.base.biz.goods.application.provider.GoodsTagProvider;
 import com.newzkl.platform.base.biz.goods.domain.tag.DeliveryTimeTagDomain;
+import com.newzkl.platform.base.biz.goods.domain.tag.FreeShippingTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.ShortVideoTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.SpuTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.SpuTagPolicy;
@@ -31,12 +32,15 @@ class SpuTagAssemblyTest {
         when(facts.list(List.of(8L))).thenReturn(List.of(margin));
         DeliveryTimeTagDomain delivery = mock(DeliveryTimeTagDomain.class);
         ShortVideoTagDomain shortVideo = mock(ShortVideoTagDomain.class);
+        FreeShippingTagDomain freeShipping = mock(FreeShippingTagDomain.class);
         when(delivery.derive(anyList())).thenReturn(List.of());
         when(shortVideo.derive(anyList())).thenReturn(List.of());
+        when(freeShipping.derive(anyList())).thenReturn(List.of());
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.registerBean(SpuTagDomain.class, () -> facts);
             context.registerBean(DeliveryTimeTagDomain.class, () -> delivery);
             context.registerBean(ShortVideoTagDomain.class, () -> shortVideo);
+            context.registerBean(FreeShippingTagDomain.class, () -> freeShipping);
             context.register(SpuTagPolicy.class, GoodsTagProvider.class, RpcReferenceBeanPostProcessor.class);
             List<Class<?>> adapters = List.of(
                     com.newzkl.platform.base.biz.market.infrastructure.adapt.api.GoodsTagApiImpl.class,
