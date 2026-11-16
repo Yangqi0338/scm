@@ -3,6 +3,7 @@ package com.newzkl.platform.app.scm;
 import com.newzkl.platform.base.biz.goods.application.provider.GoodsTagProvider;
 import com.newzkl.platform.base.biz.goods.domain.tag.DeliveryTimeTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.FreeShippingTagDomain;
+import com.newzkl.platform.base.biz.goods.domain.tag.HighMarginTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.ShortVideoTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.SpuTagDomain;
 import com.newzkl.platform.base.biz.goods.domain.tag.SpuTagPolicy;
@@ -26,21 +27,27 @@ class SpuTagAssemblyTest {
     @Test
     void isolatedTagComponentsScanAndRpcFiltersAcrossDomainsWithoutDatabase() {
         SpuTagDomain facts = mock(SpuTagDomain.class);
+        SpuTagDTO newProduct = new SpuTagDTO();
+        newProduct.setSpuId(8L);
+        newProduct.setTagCode(SpuTagDefinition.NEW_PRODUCT);
         SpuTagDTO margin = new SpuTagDTO();
         margin.setSpuId(8L);
         margin.setTagCode(SpuTagDefinition.HIGH_MARGIN);
-        when(facts.list(List.of(8L))).thenReturn(List.of(margin));
+        when(facts.list(List.of(8L))).thenReturn(List.of(newProduct));
         DeliveryTimeTagDomain delivery = mock(DeliveryTimeTagDomain.class);
         ShortVideoTagDomain shortVideo = mock(ShortVideoTagDomain.class);
         FreeShippingTagDomain freeShipping = mock(FreeShippingTagDomain.class);
+        HighMarginTagDomain highMargin = mock(HighMarginTagDomain.class);
         when(delivery.derive(anyList())).thenReturn(List.of());
         when(shortVideo.derive(anyList())).thenReturn(List.of());
         when(freeShipping.derive(anyList())).thenReturn(List.of());
+        when(highMargin.derive(List.of(8L))).thenReturn(List.of(margin));
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.registerBean(SpuTagDomain.class, () -> facts);
             context.registerBean(DeliveryTimeTagDomain.class, () -> delivery);
             context.registerBean(ShortVideoTagDomain.class, () -> shortVideo);
             context.registerBean(FreeShippingTagDomain.class, () -> freeShipping);
+            context.registerBean(HighMarginTagDomain.class, () -> highMargin);
             context.register(SpuTagPolicy.class, GoodsTagProvider.class, RpcReferenceBeanPostProcessor.class);
             List<Class<?>> adapters = List.of(
                     com.newzkl.platform.base.biz.market.infrastructure.adapt.api.GoodsTagApiImpl.class,
@@ -57,12 +64,15 @@ class SpuTagAssemblyTest {
                     com.newzkl.platform.base.biz.store.domain.adapt.api.GoodsTagApi.class);
             com.newzkl.platform.base.biz.order.domain.adapt.api.GoodsTagApi order = context.getBean(
                     com.newzkl.platform.base.biz.order.domain.adapt.api.GoodsTagApi.class);
-            assertTrue(market.current(List.of(8L), Identity.MEMBER).getFirst().tags().isEmpty());
-            assertEquals(List.of("HIGH_MARGIN"), store.current(List.of(8L), Identity.CHANNEL)
+            assertEquals(List.of("NEW_PRODUCT"), market.current(List.of(8L), Identity.MEMBER)
                     .getFirst().tags().stream().map(DisplayTagVO::code).toList());
-            assertTrue(order.historical(order.capture(List.of(8L)), Identity.MEMBER).getFirst().tags().isEmpty());
-            assertEquals("HIGH_MARGIN", order.historical(order.capture(List.of(8L)), Identity.CHANNEL)
-                    .getFirst().tags().getFirst().code());
+            assertEquals(List.of("HIGH_MARGIN", "NEW_PRODUCT"), store.current(List.of(8L), Identity.CHANNEL)
+                    .getFirst().tags().stream().map(DisplayTagVO::code).toList());
+            assertEquals(List.of("NEW_PRODUCT"), order.historical(order.capture(List.of(8L)), Identity.MEMBER)
+                    .getFirst().tags().stream().map(DisplayTagVO::code).toList());
+            assertEquals(List.of("HIGH_MARGIN", "NEW_PRODUCT"),
+                    order.historical(order.capture(List.of(8L)), Identity.CHANNEL)
+                            .getFirst().tags().stream().map(DisplayTagVO::code).toList());
         }
     }
 }
