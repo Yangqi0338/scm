@@ -162,6 +162,10 @@
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-fission</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-bi</artifactId>
         </dependency>
         <dependency>
