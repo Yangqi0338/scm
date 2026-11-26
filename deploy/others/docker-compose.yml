@@ -147,25 +147,6 @@ services:
       - ./xxl-job/logs:/data/applogs
     networks: [scm-net]
 
-  # 阶段一：已预留 443、配置目录、证书与前端挂载；当前只启用 80 占位页
-  nginx:
-    image: nginx:1.27-alpine
-    container_name: scm-nginx
-    restart: unless-stopped
-    ports:
-      - "${BIND_IP:-0.0.0.0}:80:80"
-      - "${BIND_IP:-0.0.0.0}:443:443"
-    volumes:
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - /opt/platform:/opt/platform:ro
-      - /var/html/platform/dist:/var/html/platform/dist:ro
-    logging:
-      driver: json-file
-      options:
-        max-size: "100m"
-        max-file: "3"
-    networks: [scm-net]
-
 networks:
   scm-net:
     driver: bridge

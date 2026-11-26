@@ -5,8 +5,8 @@
 | 目录 | 机器 | 部署内容 |
 |---|---|---|
 | `scm/` | 应用机 `10.0.0.20` | scm Jar（systemd 运行），**不装 Docker、不装 MySQL** |
-| `others/` | 中间件机 `10.0.0.10` | Docker Compose：MySQL、Redis、Nacos、RocketMQ、XXL-Job Admin、Nginx（阶段一仅默认站） |
-| `nginx/` | 参考模板 | 后续 HTTPS + 前端 + `/api` 反代配置，暂未启用 |
+| `others/` | 中间件机 `10.0.0.10` | Docker Compose：MySQL、Redis、Nacos、RocketMQ、XXL-Job Admin |
+| `nginx/` | 参考模板 | 宿主机 Nginx 的 HTTPS + 前端 + `/api` 反代配置，启用 HTTPS 时使用 |
 | `nacos/` | Nacos 控制台 | 6 个 Data ID 的配置模板 |
 
 业务库 `platform_scm` 使用华为云 RDS for MySQL 8.0；Nacos 与 XXL-Job 使用中间件机上的 MySQL 8.0 容器（`nacos_config`、`xxl_job`），容器首次启动自动建库导表。应用机不装数据库。`10.0.0.10` / `10.0.0.20` 是示例内网 IP，落地时全部替换为实际地址。
@@ -39,7 +39,7 @@
 | RocketMQ | 5.3.1 | 容器镜像 |
 | XXL-Job Admin | 2.4.1 | 容器镜像（元数据存中间件 MySQL） |
 | JRE | 21 | Ubuntu 源 `openjdk-21-jre-headless`（或 Adoptium 离线包） |
-| Nginx | 1.27-alpine | 中间件机容器镜像 |
+| Nginx | 1.24（Ubuntu 源） | 中间件机 apt 安装，systemd 管理，非容器 |
 | MySQL | 8.0 | 中间件机容器（`nacos_config`、`xxl_job`）+ 华为云 RDS（`platform_scm`） |
 
 ### 0.3 端口清单
@@ -52,7 +52,7 @@ RDS 在云上。中间件 MySQL 可将 3306 映射到宿主机供远程管理，
 | 应用机 | 9001 | scm HTTP | 仅中间件机 IP（Nginx 反代） |
 | 应用机 | 11083 | XXL 执行器 | 仅中间件机 IP |
 | 中间件机 | 22 | SSH | 运维网段 |
-| 中间件机 | 80 | Nginx 默认站点（阶段一） | 网关 / 公网或 CDN |
+| 中间件机 | 80 | 宿主机 Nginx 默认站点（阶段一） | 网关 / 公网或 CDN |
 | 中间件机 | 443 | 后续启用 HTTPS 时再放行 | 网关 / 公网或 CDN |
 | 中间件机 | 3306 | 中间件 MySQL 远程管理 | 仅指定运维/办公 IP |
 | 中间件机 | 6379 | Redis | 仅应用机 IP |
@@ -69,7 +69,7 @@ RDS 在云上。中间件 MySQL 可将 3306 映射到宿主机供远程管理，
 4. 中间件机：上传 `others/`、配置 `.env`、启动中间件（MySQL 首次启动自动初始化）、建 Topic（第 4 节）。
 5. Nacos：创建命名空间与 6 个 Data ID（第 5 节）。
 6. 应用机：安装 JRE 21、上传 Jar、配置 systemd 并启动（第 6 节）。
-7. 中间件机：安装默认 Nginx（阶段一），HTTPS 与反代后续按 4.11 节启用。
+7. 中间件机：apt 安装宿主机 Nginx（阶段一），HTTPS 与反代后续按 4.11 节启用。
 8. 首次启动验证（第 7 节）。
 
 ## 1. 华为云控制台准备
@@ -106,7 +106,7 @@ RDS 在云上。中间件 MySQL 可将 3306 映射到宿主机供远程管理，
 | 优先级 | 协议 | 端口 | 源地址 | 用途 |
 |---:|---|---|---|---|
 | 1 | TCP | 22 | 运维网段 | SSH |
-| 2 | TCP | 80 | 公网 / CDN | Nginx 默认站；443 启用 HTTPS 后再加 |
+| 2 | TCP | 80 | 公网 / CDN | 宿主机 Nginx 默认站；443 启用 HTTPS 后再加 |
 | 3 | TCP | 8848 | 运维网段 + `10.0.0.20/32` | Nacos 控制台 / 应用 |
 | 4 | TCP | 8180 | 运维网段 + `10.0.0.20/32` | XXL 控制台 / 应用 |
 | 5 | TCP | 6379 | `10.0.0.20/32` | Redis |
@@ -335,7 +335,7 @@ ufw status numbered
 
 **中间件机：**
 
-- Docker 发布端口会**绕过 ufw**，包括 Nginx 的 80/443；中间件端口靠「安全组 + 4.9 节 DOCKER-USER 链」限制，80/443 靠安全组放行。
+- Docker 发布端口会**绕过 ufw**；中间件端口靠「安全组 + 4.9 节 DOCKER-USER 链」限制。Nginx 装在宿主机（非容器），80/443 由 ufw 与安全组共同管控。
 - 如仍要开 ufw，只放行 SSH：
 
 ```bash
@@ -491,7 +491,7 @@ scp -r deploy/others/. root@10.0.0.10:/opt/scm-middleware/
 find /opt/scm-middleware -type f | sort
 ```
 
-预期正好 8 个文件：
+预期正好 7 个文件：
 
 ```text
 /opt/scm-middleware/.env.example
@@ -500,7 +500,6 @@ find /opt/scm-middleware -type f | sort
 /opt/scm-middleware/mysql/init/00-init.sh
 /opt/scm-middleware/mysql/schema/nacos-schema.sql
 /opt/scm-middleware/mysql/schema/xxl-job-tables.sql
-/opt/scm-middleware/nginx/conf.d/default.conf
 /opt/scm-middleware/rocketmq/broker/conf/broker.conf.template
 ```
 
@@ -597,7 +596,7 @@ docker compose up -d mysql redis nacos namesrv broker xxl-job-admin
 docker compose ps
 ```
 
-预期：6 个组件 `STATUS` 为 `Up`（mysql、redis、nacos、namesrv、broker、xxl-job-admin）；MySQL 首次初始化约 20–60 秒，Nacos 首次启动约 1–2 分钟。Nginx 在 4.11 节单独启动默认站点。
+预期：6 个组件 `STATUS` 为 `Up`（mysql、redis、nacos、namesrv、broker、xxl-job-admin）；MySQL 首次初始化约 20–60 秒，Nacos 首次启动约 1–2 分钟。Nginx 安装在宿主机，见 4.11 节。
 
 如果 Nacos / XXL 反复 `Restarting`：先确认 `docker compose ps` 中 mysql 为 `healthy`，再看 `docker logs --tail 100 scm-mysql`；表结构未导入或密码不一致会在这里报错。
 
@@ -681,53 +680,70 @@ df -h /opt
 
 预期：容器自动 `Up`（`restart: unless-stopped`），iptables 规则仍在，`/opt` 自动挂载。
 
-### 4.11 Nginx（阶段一：预留挂载，仅启用 80 占位页）
+### 4.11 Nginx（阶段一：宿主机安装，仅启用 80 默认站）
 
-compose 已提前预留 443、配置目录、证书和前端挂载；当前只放了一个占位配置 `nginx/conf.d/default.conf`，HTTPS 文件后续直接放进去即可，不需要再改 compose。
+Nginx 直接装在宿主机，由 systemd 管理，不再使用容器；`docker-compose.yml` 中已无 nginx 服务。
 
-**1. 建宿主机挂载目录**
+**1. 建目录**
 
 ```bash
 mkdir -p /opt/platform /var/html/platform/dist
 ```
 
-**2. 上传 compose 与 nginx 目录**
+作用：`/opt/platform` 放证书，`/var/html/platform/dist` 放前端构建产物，由宿主机 Nginx 直接读取。
 
-本地仓库根目录：
+**2. 安装并启动**
 
 ```bash
-scp deploy/others/docker-compose.yml root@10.0.0.10:/opt/scm-middleware/docker-compose.yml
-scp -r deploy/others/nginx root@10.0.0.10:/opt/scm-middleware/
+apt update
+apt install -y nginx
+systemctl enable --now nginx
+systemctl status nginx --no-pager
 ```
 
-**3. 启动并验证**
+**3. 验证**
+
+```bash
+nginx -v
+ss -tlnp | grep -E ':80|:443'
+curl -I http://127.0.0.1
+curl -I http://<中间件机内网IP>
+```
+
+预期：`nginx/1.24.0 (Ubuntu)`；80 由 `nginx: master process` 监听，443 暂无监听；`curl` 返回 `HTTP/1.1 200 OK`（页面为 "Welcome to nginx!"）。
+
+阶段一安全组只放行 80；443 等证书就绪后再放行，应用机 9001 不对外开放。
+
+**后续启用 HTTPS 与反代**
+
+1. 按附录 D 申请证书，放到 `/opt/platform/fullchain.pem`、`privkey.pem`；
+2. 把 `deploy/nginx/platform.conf.example` 复制为 `/etc/nginx/conf.d/platform.conf`，替换 `<SCM_APP_IP>`；
+3. 把前端 `dist/` 上传到 `/var/html/platform/dist`；
+4. 移走默认站点（避免 `default_server` 抢 Host），校验并重载：
+
+```bash
+mv /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/default.bak
+nginx -t
+systemctl reload nginx
+tail -n 50 /var/log/nginx/error.log
+```
+
+**已部署过容器 Nginx 的迁移（彻底卸载）**
 
 ```bash
 cd /opt/scm-middleware
-docker compose pull nginx
-docker compose up -d nginx
-docker compose ps
-docker exec scm-nginx nginx -t
-curl -I http://192.168.0.74
+docker compose stop nginx
+docker compose rm -f nginx
+docker rmi nginx:1.27-alpine
+rm -rf /opt/scm-middleware/nginx
 ```
 
-预期：`scm-nginx` 为 `Up`，`nginx -t` 成功，80 返回 `200`（页面内容 `nginx ready`）。
+说明：
 
-阶段一安全组只放行 80；443 已在 Docker 中映射但**不要开放安全组**，等证书就绪再开。应用机 9001 暂不对外开放。
-
-**后续启用 HTTPS 与反代（无需改 compose）**
-
-1. 按附录 D 申请证书，放到 `/opt/platform/fullchain.pem`、`privkey.pem`；
-2. 把 `deploy/nginx/platform.conf.example` 复制为 `others/nginx/conf.d/platform.conf`，替换 `<SCM_APP_IP>`，上传到 `/opt/scm-middleware/nginx/conf.d/platform.conf`；
-3. 把前端 `dist/` 上传到 `/var/html/platform/dist`；
-4. 校验并重载：
-
-```bash
-docker exec scm-nginx nginx -t
-docker compose restart nginx
-```
-
-`default.conf` 可以保留用于 IP 直连，也可以删除；域名请求由 `platform.conf` 处理。
+- `docker compose rm -f nginx` 删除容器；`docker rmi` 删除镜像；`rm -rf /opt/scm-middleware/nginx` 删除容器配置目录（宿主机方案不用它）。
+- `/opt/platform` 与 `/var/html/platform/dist` **不要删**，宿主机 Nginx 继续使用。
+- 先停容器再装宿主机 Nginx，顺序反了会报 80/443 被占用。
+- 保留旧 compose 文件时执行 `docker compose up -d` 会重建 nginx 容器抢端口，所以必须使用已移除 nginx 服务的新 `docker-compose.yml`；过渡期只对指定服务操作，如 `docker compose up -d mysql redis nacos namesrv broker xxl-job-admin`。
 
 ## 5. Nacos 初始化
 
@@ -1044,7 +1060,7 @@ df -h / /opt
 free -h
 docker system df
 curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness && echo
-docker exec scm-nginx nginx -t
+nginx -t
 curl -I http://127.0.0.1
 ```
 
@@ -1082,7 +1098,7 @@ docker exec scm-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot -
 | 新增 Topic | 仿 4.8 节执行 `mqadmin updateTopic` |
 | Docker 磁盘占用高 | 先 `docker system df` 定位；确认无用后 `docker image prune -f`（只清悬空镜像） |
 | 系统盘告警 | 中间件机 Docker 数据应在 `/opt/docker`；应用机重点清 `logs/` 下过期日志与 heap dump |
-| 证书 / 域名变更 | 替换中间件机 `/opt/platform/` 证书后 `docker compose restart nginx`；域名变化同步 Nginx `server_name` 与 Nacos `scm.sys.gateway-url` |
+| 证书 / 域名变更 | 替换中间件机 `/opt/platform/` 证书后 `nginx -t && systemctl reload nginx`；域名变化同步 Nginx `server_name` 与 Nacos `scm.sys.gateway-url` |
 | 机器迁移 | 按第 1、3、4 节重建中间件机，改 `.env` 与 Nacos 地址；应用机沿用 Jar |
 
 ### 9.4 重启顺序
@@ -1150,7 +1166,7 @@ ss -tlnp | grep 3306
 - 华为云安全组只放行 0.3 节列出的来源；RDS 安全组只放行应用机内网 IP。
 - 中间件 MySQL 的 3306 如映射到公网，必须只允许指定运维 IP，禁止 `0.0.0.0/0`；用完后建议移除映射或改回回环。
 - 中间件机 `.env` 的 `BIND_IP` 填内网 IP，配合 4.9 节 DOCKER-USER 白名单，禁止中间件端口暴露公网。
-- 应用机 9001 只允许中间件机访问；阶段一公网只开 80，启用 HTTPS 后再开 443，由中间件机 Nginx 终止 TLS（SSE 配置见 `nginx/platform.conf.example`）。
+- 应用机 9001 只允许中间件机访问；阶段一公网只开 80，启用 HTTPS 后再开 443，由中间件机宿主机 Nginx 终止 TLS（SSE 配置见 `nginx/platform.conf.example`）。
 - 运维访问 Nacos / XXL 控制台走 SSH 隧道，或单独放行运维网段。
 
 ### 10.2 文件与账号
@@ -1273,15 +1289,13 @@ docker pull nacos/nacos-server:v2.4.3
 docker pull apache/rocketmq:5.3.1
 docker pull xuxueli/xxl-job-admin:2.4.1
 docker pull mysql:8.0.45
-docker pull nginx:1.27-alpine
 
 docker save -o scm-images.tar \
   redis:7.2-alpine \
   nacos/nacos-server:v2.4.3 \
   apache/rocketmq:5.3.1 \
   xuxueli/xxl-job-admin:2.4.1 \
-  mysql:8.0.45 \
-  nginx:1.27-alpine
+  mysql:8.0.45
 ```
 
 上传到中间件机后：
@@ -1293,7 +1307,7 @@ cd /opt/scm-middleware
 docker compose up -d          # 不要加 pull，直接用本地镜像
 ```
 
-预期：`docker images` 能看到 6 个镜像（RocketMQ 镜像被 namesrv / broker 共用），`docker compose ps` 全部 `Up`。
+预期：`docker images` 能看到 5 个镜像（RocketMQ 镜像被 namesrv / broker 共用），`docker compose ps` 全部 `Up`。Nginx 用 apt 安装，不参与镜像导入。
 
 ## 附录 C：上线验收清单
 
@@ -1304,7 +1318,7 @@ docker compose up -d          # 不要加 pull，直接用本地镜像
 | 3 | RDS 白名单含应用机 IP | 应用机 `nc -vz <RDS> 3306` | ☐ |
 | 4 | `/opt` 数据盘自动挂载 | `df -h /opt`、重启后复查 | ☐ |
 | 5 | Docker 数据目录在 `/opt/docker` | `docker info` | ☐ |
-| 6 | 中间件 7 个容器 `Up`（mysql 为 `healthy`） | `docker compose ps` | ☐ |
+| 6 | 中间件 6 个容器 `Up`（mysql 为 `healthy`） | `docker compose ps` | ☐ |
 | 7 | Nacos 就绪 | readiness 接口返回 200 | ☐ |
 | 8 | `platform-topic` 已建且路由正确 | `mqadmin topicRoute` | ☐ |
 | 9 | Nacos 6 个 Data ID 齐全且无占位符 | 控制台逐条检查 | ☐ |
@@ -1317,10 +1331,11 @@ docker compose up -d          # 不要加 pull，直接用本地镜像
 | 16 | 中间件 MySQL 表结构 `nacos_config` 12 / `xxl_job` 8 | 4.7 节 `SHOW TABLES` | ☐ |
 | 17 | （阶段二）80 跳转 443、HTTPS 首页正常 | `curl -I http/https` | ☐ |
 | 18 | （阶段二）`/api` 反代到应用机 9001 正常 | `curl https://<域名>/api/` | ☐ |
+| 19 | 宿主机 Nginx 已安装并 80 返回 200 | `nginx -v`、`curl -I http://127.0.0.1` | ☐ |
 
 ## 附录 D：Let's Encrypt 证书申请（certbot + DNS 验证）
 
-适用于没有现成证书、但能修改 `ccskzj.cn` DNS 记录的情况。DNS-01 验证不占用 80/443，Nginx 容器可以保持运行。
+适用于没有现成证书、但能修改 `ccskzj.cn` DNS 记录的情况。DNS-01 验证不占用 80/443，宿主机 Nginx 可以保持运行。
 
 ### D.1 域名规划
 
@@ -1375,17 +1390,17 @@ dig +short TXT _acme-challenge.www.platform.ccskzj.cn
 /etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem
 ```
 
-### D.4 部署到 Nginx 容器
+### D.4 部署到宿主机 Nginx
 
-Nginx 容器挂载的是 `/opt/platform`，复制并重启：
+宿主机 Nginx 读取 `/opt/platform` 下的证书文件，复制后校验并重载：
 
 ```bash
 install -m 644 /etc/letsencrypt/live/platform.ccskzj.cn/fullchain.pem /opt/platform/fullchain.pem
 install -m 600 /etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem  /opt/platform/privkey.pem
 
-cd /opt/scm-middleware
-docker compose restart nginx
-docker logs --tail 30 scm-nginx
+nginx -t
+systemctl reload nginx
+tail -n 50 /var/log/nginx/error.log
 ```
 
 验证证书与访问：
@@ -1403,7 +1418,7 @@ Let's Encrypt 证书 90 天有效，分两种方式：
 
 **方式一：手动续期（每 90 天）**
 
-重复 D.3，再执行 D.4 的复制与 `docker compose restart nginx`。
+重复 D.3，再执行 D.4 的复制与 `systemctl reload nginx`。
 
 **方式二：华为云 DNS API 自动续期（参考 CSDN 文章方案 C）**
 
@@ -1416,8 +1431,7 @@ Let's Encrypt 证书 90 天有效，分两种方式：
 set -e
 install -m 644 /etc/letsencrypt/live/platform.ccskzj.cn/fullchain.pem /opt/platform/fullchain.pem
 install -m 600 /etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem  /opt/platform/privkey.pem
-docker compose -f /opt/scm-middleware/docker-compose.yml restart nginx
-```
+systemctl reload nginx```
 
 ```bash
 chmod +x /usr/local/bin/scm-cert-deploy.sh
@@ -1446,7 +1460,7 @@ certbot certonly --manual --preferred-challenges dns --dry-run \
 
 ---
 
-维护约定：`deploy/` 下的 `docker-compose.yml`、`.env.example`、`nginx/platform.conf`、`scm.service`、`scm.env.example` 与 `nacos/*.yml` 是部署事实来源，修改它们时同步更新本手册对应小节。
+维护约定：`deploy/` 下的 `docker-compose.yml`、`.env.example`、`nginx/platform.conf.example`、`scm.service`、`scm.env.example` 与 `nacos/*.yml` 是部署事实来源，修改它们时同步更新本手册对应小节。
 
 
 
