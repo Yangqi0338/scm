@@ -5,7 +5,8 @@
 | 目录 | 机器 | 部署内容 |
 |---|---|---|
 | `scm/` | 应用机 `10.0.0.20` | scm Jar（systemd 运行），**不装 Docker、不装 MySQL** |
-| `others/` | 中间件机 `10.0.0.10` | Docker Compose：MySQL、Redis、Nacos、RocketMQ、XXL-Job Admin、Nginx（HTTPS + 前端 + `/api` 反代） |
+| `others/` | 中间件机 `10.0.0.10` | Docker Compose：MySQL、Redis、Nacos、RocketMQ、XXL-Job Admin、Nginx（阶段一仅默认站） |
+| `nginx/` | 参考模板 | 后续 HTTPS + 前端 + `/api` 反代配置，暂未启用 |
 | `nacos/` | Nacos 控制台 | 6 个 Data ID 的配置模板 |
 
 业务库 `platform_scm` 使用华为云 RDS for MySQL 8.0；Nacos 与 XXL-Job 使用中间件机上的 MySQL 8.0 容器（`nacos_config`、`xxl_job`），容器首次启动自动建库导表。应用机不装数据库。`10.0.0.10` / `10.0.0.20` 是示例内网 IP，落地时全部替换为实际地址。
@@ -51,7 +52,8 @@ RDS 在云上；中间件 MySQL 只在容器网络内，不映射宿主机端口
 | 应用机 | 9001 | scm HTTP | 仅中间件机 IP（Nginx 反代） |
 | 应用机 | 11083 | XXL 执行器 | 仅中间件机 IP |
 | 中间件机 | 22 | SSH | 运维网段 |
-| 中间件机 | 80 / 443 | Nginx（HTTP 跳转 / HTTPS 站点） | 网关 / 公网或 CDN |
+| 中间件机 | 80 | Nginx 默认站点（阶段一） | 网关 / 公网或 CDN |
+| 中间件机 | 443 | 后续启用 HTTPS 时再放行 | 网关 / 公网或 CDN |
 | 中间件机 | 6379 | Redis | 仅应用机 IP |
 | 中间件机 | 8848 / 9848 / 9849 | Nacos | 仅应用机 IP（8848 额外放运维网段） |
 | 中间件机 | 9876 | RocketMQ NameServer | 仅应用机 IP |
@@ -66,7 +68,7 @@ RDS 在云上；中间件 MySQL 只在容器网络内，不映射宿主机端口
 4. 中间件机：上传 `others/`、配置 `.env`、启动中间件（MySQL 首次启动自动初始化）、建 Topic（第 4 节）。
 5. Nacos：创建命名空间与 6 个 Data ID（第 5 节）。
 6. 应用机：安装 JRE 21、上传 Jar、配置 systemd 并启动（第 6 节）。
-7. 中间件机：安装 Nginx，托管前端并把 `/api` 反代到应用机（4.11 节）。
+7. 中间件机：安装默认 Nginx（阶段一），HTTPS 与反代后续按 4.11 节启用。
 8. 首次启动验证（第 7 节）。
 
 ## 1. 华为云控制台准备
@@ -103,7 +105,7 @@ RDS 在云上；中间件 MySQL 只在容器网络内，不映射宿主机端口
 | 优先级 | 协议 | 端口 | 源地址 | 用途 |
 |---:|---|---|---|---|
 | 1 | TCP | 22 | 运维网段 | SSH |
-| 2 | TCP | 80, 443 | 公网 / CDN | Nginx 前端与 API |
+| 2 | TCP | 80 | 公网 / CDN | Nginx 默认站；443 启用 HTTPS 后再加 |
 | 3 | TCP | 8848 | 运维网段 + `10.0.0.20/32` | Nacos 控制台 / 应用 |
 | 4 | TCP | 8180 | 运维网段 + `10.0.0.20/32` | XXL 控制台 / 应用 |
 | 5 | TCP | 6379 | `10.0.0.20/32` | Redis |
@@ -488,7 +490,7 @@ scp -r deploy/others/. root@10.0.0.10:/opt/scm-middleware/
 find /opt/scm-middleware -type f | sort
 ```
 
-预期正好 8 个文件：
+预期正好 7 个文件：
 
 ```text
 /opt/scm-middleware/.env.example
@@ -497,7 +499,6 @@ find /opt/scm-middleware -type f | sort
 /opt/scm-middleware/mysql/init/00-init.sh
 /opt/scm-middleware/mysql/schema/nacos-schema.sql
 /opt/scm-middleware/mysql/schema/xxl-job-tables.sql
-/opt/scm-middleware/nginx/platform.conf
 /opt/scm-middleware/rocketmq/broker/conf/broker.conf.template
 ```
 
@@ -594,7 +595,7 @@ docker compose up -d mysql redis nacos namesrv broker xxl-job-admin
 docker compose ps
 ```
 
-预期：6 个组件 `STATUS` 为 `Up`（mysql、redis、nacos、namesrv、broker、xxl-job-admin）；MySQL 首次初始化约 20–60 秒，Nacos 首次启动约 1–2 分钟。Nginx 在 4.11 节准备完证书和前端后再单独启动。
+预期：6 个组件 `STATUS` 为 `Up`（mysql、redis、nacos、namesrv、broker、xxl-job-admin）；MySQL 首次初始化约 20–60 秒，Nacos 首次启动约 1–2 分钟。Nginx 在 4.11 节单独启动默认站点。
 
 如果 Nacos / XXL 反复 `Restarting`：先确认 `docker compose ps` 中 mysql 为 `healthy`，再看 `docker logs --tail 100 scm-mysql`；表结构未导入或密码不一致会在这里报错。
 
@@ -678,67 +679,9 @@ df -h /opt
 
 预期：容器自动 `Up`（`restart: unless-stopped`），iptables 规则仍在，`/opt` 自动挂载。
 
-### 4.11 Nginx（中间件机：HTTPS + 前端静态 + API 反代）
+### 4.11 Nginx（阶段一：仅安装默认站点）
 
-Nginx 作为容器运行在中间件机（`nginx:1.27-alpine`），对外提供 80/443，托管前端 `dist`，并把 `/api` 反代到应用机 `9001`。需要准备：
-
-- 域名解析：`platform.ccskzj.cn`、`www.platform.ccskzj.cn` 的 A 记录指向中间件机 EIP；
-- 证书：`fullchain.pem`、`privkey.pem`；
-- 前端构建产物：`dist/`；
-- 应用机内网 IP（下称 `<SCM_APP_IP>`，如 `10.0.0.20`）。
-
-**1. 处理宿主机 Nginx（如果装过）**
-
-宿主机 Nginx 会和容器抢 80/443，先停用：
-
-```bash
-systemctl disable --now nginx 2>/dev/null || true
-apt remove -y nginx nginx-common 2>/dev/null || true
-ss -tlnp | grep -E ':80|:443' || echo "80/443 空闲"
-```
-
-**2. 建目录并上传证书、前端**
-
-中间件机先建目录：
-
-```bash
-mkdir -p /opt/platform /var/html/platform/dist
-```
-
-本地执行（按实际文件位置）：
-
-```bash
-scp fullchain.pem privkey.pem root@10.0.0.10:/opt/platform/
-scp -r dist/. root@10.0.0.10:/var/html/platform/dist/
-```
-
-中间件机上收紧权限（容器内 worker 用 nginx 用户读取，静态文件至少 world-readable）：
-
-```bash
-chmod 644 /opt/platform/fullchain.pem
-chmod 600 /opt/platform/privkey.pem
-chmod -R a+rX /var/html/platform/dist
-```
-
-**3. 上传配置并替换应用机 IP**
-
-配置随 `others/` 一起上传（4.1 节已包含 `nginx/platform.conf`）；只改 Nginx 时单独传：
-
-```bash
-scp deploy/others/nginx/platform.conf root@10.0.0.10:/opt/scm-middleware/nginx/platform.conf
-```
-
-中间件机上：
-
-```bash
-SCM_APP_IP=10.0.0.20
-sed -i "s/<SCM_APP_IP>/${SCM_APP_IP}/" /opt/scm-middleware/nginx/platform.conf
-grep -n ':9001' /opt/scm-middleware/nginx/platform.conf
-```
-
-预期 `upstream` 里为 `server <实际应用机IP>:9001;`。域名、证书路径、前端目录与模板不同时一并修改。
-
-**4. 启动并检查**
+先只启动默认 Nginx，验证 80 端口连通；HTTPS、证书、前端和 `/api` 反代后续再做，配置模板见 `deploy/nginx/platform.conf.example`，暂不挂载。
 
 ```bash
 cd /opt/scm-middleware
@@ -746,34 +689,30 @@ docker compose pull nginx
 docker compose up -d nginx
 docker compose ps
 docker logs --tail 50 scm-nginx
-docker exec scm-nginx nginx -t
+curl -I http://127.0.0.1
 ```
 
-预期：`scm-nginx` 为 `Up`，`nginx -t` 输出 `syntax is ok` / `test is successful`。容器反复重启时看日志：证书缺失、80/443 被占用、IPv6 不可用（删除 `listen [::]:443 ssl;`）。
+预期：`scm-nginx` 为 `Up`，`curl` 返回 `200`，页面是默认的 `Welcome to nginx!`。
 
-**5. 安全组与 Nacos**
+阶段一安全组只放行 80；443 等启用 HTTPS 后再放行。应用机 9001 暂不对外开放。
 
-- 中间件机安全组放行 80、443（来源按实际：全网或 CDN）；
-- 应用机 9001 只允许中间件机 IP 访问，不再对公网开放；
-- Nacos `scm.yml` 的 `scm.sys.gateway-url` 改为 `https://platform.ccskzj.cn`。
+后续启用 HTTPS 与反代时：
 
-**6. 验证**
+1. 按附录 D 申请证书，放到 `/opt/platform/`；
+2. 把 `deploy/nginx/platform.conf.example` 复制为 `others/nginx/platform.conf`，替换其中的 `<SCM_APP_IP>`；
+3. compose 的 nginx 服务增加 443 端口与三个挂载：
 
-```bash
-docker port scm-nginx
-curl -I http://127.0.0.1 -H 'Host: platform.ccskzj.cn'
-curl -k -I https://127.0.0.1 -H 'Host: platform.ccskzj.cn'
-nc -vz <SCM_APP_IP> 9001
+```yaml
+    ports:
+      - "${BIND_IP:-0.0.0.0}:80:80"
+      - "${BIND_IP:-0.0.0.0}:443:443"
+    volumes:
+      - ./nginx/platform.conf:/etc/nginx/conf.d/default.conf:ro
+      - /opt/platform:/opt/platform:ro
+      - /var/html/platform/dist:/var/html/platform/dist:ro
 ```
 
-预期：80 返回 301，443 返回 200/404（静态站已加载），9001 连通；应用未启动时 `/api` 返回 502 属正常。应用启动后再验证接口：
-
-```bash
-curl -i https://platform.ccskzj.cn/api/
-```
-
-> 前端请求后端的路径前缀必须与 `location ^~ /api/` 一致；如果前端用的是根路径（`/auth`、`/wx` 等），把该 location 改成对应前缀或增加 `location ^~ /auth/` 等块。
-> 证书或配置更新后执行 `docker compose restart nginx`；`nginx -t` 可在容器内验证。
+4. 重新上传并 `docker compose up -d nginx`，再按模板验证 HTTPS 与 `/api`。
 
 ## 5. Nacos 初始化
 
@@ -1091,7 +1030,7 @@ free -h
 docker system df
 curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness && echo
 docker exec scm-nginx nginx -t
-curl -k -I https://127.0.0.1 -H 'Host: platform.ccskzj.cn'
+curl -I http://127.0.0.1
 ```
 
 应用机：
@@ -1143,7 +1082,7 @@ docker exec scm-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot -
 - 华为云安全组只放行 0.3 节列出的来源；RDS 安全组只放行应用机内网 IP。
 - 中间件 MySQL 不映射宿主机端口，仅在 `scm-net` 内网供 Nacos / XXL 使用。
 - 中间件机 `.env` 的 `BIND_IP` 填内网 IP，配合 4.9 节 DOCKER-USER 白名单，禁止中间件端口暴露公网。
-- 应用机 9001 只允许中间件机访问，公网只开 80/443；Nginx 在中间件机终止 HTTPS，SSE 接口已配置 `proxy_buffering off` 与 3600s 超时。
+- 应用机 9001 只允许中间件机访问；阶段一公网只开 80，启用 HTTPS 后再开 443，由中间件机 Nginx 终止 TLS（SSE 配置见 `nginx/platform.conf.example`）。
 - 运维访问 Nacos / XXL 控制台走 SSH 隧道，或单独放行运维网段。
 
 ### 10.2 文件与账号
@@ -1308,8 +1247,134 @@ docker compose up -d          # 不要加 pull，直接用本地镜像
 | 14 | 9001 返回 401/404 | `curl -i` | ☐ |
 | 15 | 密码已入密码库、`.env`/`scm.env` 权限 600 | `ls -l` | ☐ |
 | 16 | 中间件 MySQL 表结构 `nacos_config` 12 / `xxl_job` 8 | 4.7 节 `SHOW TABLES` | ☐ |
-| 17 | 80 跳转 443、HTTPS 首页正常 | `curl -I http/https` | ☐ |
-| 18 | `/api` 反代到应用机 9001 正常 | `curl https://<域名>/api/` | ☐ |
+| 17 | （阶段二）80 跳转 443、HTTPS 首页正常 | `curl -I http/https` | ☐ |
+| 18 | （阶段二）`/api` 反代到应用机 9001 正常 | `curl https://<域名>/api/` | ☐ |
+
+## 附录 D：Let's Encrypt 证书申请（certbot + DNS 验证）
+
+适用于没有现成证书、但能修改 `ccskzj.cn` DNS 记录的情况。DNS-01 验证不占用 80/443，Nginx 容器可以保持运行。
+
+### D.1 域名规划
+
+当前 Nginx `server_name` 是：
+
+```text
+platform.ccskzj.cn
+www.platform.ccskzj.cn
+```
+
+注意：
+
+- `*.ccskzj.cn` **不覆盖** `www.platform.ccskzj.cn`（二级子域），只覆盖 `platform.ccskzj.cn`、`www.ccskzj.cn`；
+- 最稳妥是为两个精确域名同时签发：`-d platform.ccskzj.cn -d www.platform.ccskzj.cn`；
+- 如坚持通配符，可申请 `*.platform.ccskzj.cn` + `platform.ccskzj.cn`。
+
+### D.2 安装 certbot
+
+```bash
+apt update
+apt install -y certbot
+certbot --version
+```
+
+### D.3 手动 DNS 验证并签发
+
+```bash
+certbot certonly --manual --preferred-challenges dns \
+  --cert-name platform.ccskzj.cn \
+  -d platform.ccskzj.cn -d www.platform.ccskzj.cn \
+  -m <你的邮箱> --agree-tos --no-eff-email
+```
+
+按提示为每个域名添加 TXT 记录。华为云 DNS：**云解析服务 DNS → 公网域名 → ccskszj.cn → 解析记录集 → 添加记录集**：
+
+| 主机记录 | 类型 | 值 |
+|---|---|---|
+| `_acme-challenge.platform` | TXT | certbot 输出的随机串 |
+| `_acme-challenge.www.platform` | TXT | certbot 输出的随机串 |
+
+验证生效（应显示带引号的 TXT 值）：
+
+```bash
+dig +short TXT _acme-challenge.platform.ccskzj.cn
+dig +short TXT _acme-challenge.www.platform.ccskzj.cn
+```
+
+确认后回终端按回车，证书生成在：
+
+```text
+/etc/letsencrypt/live/platform.ccskzj.cn/fullchain.pem
+/etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem
+```
+
+### D.4 部署到 Nginx 容器
+
+Nginx 容器挂载的是 `/opt/platform`，复制并重启：
+
+```bash
+install -m 644 /etc/letsencrypt/live/platform.ccskzj.cn/fullchain.pem /opt/platform/fullchain.pem
+install -m 600 /etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem  /opt/platform/privkey.pem
+
+cd /opt/scm-middleware
+docker compose restart nginx
+docker logs --tail 30 scm-nginx
+```
+
+验证证书与访问：
+
+```bash
+openssl x509 -in /opt/platform/fullchain.pem -noout -subject -dates -ext subjectAltName
+curl -I https://platform.ccskzj.cn
+```
+
+确保 DNS A 记录已指向中间件机 EIP，否则浏览器仍打不开。
+
+### D.5 续期
+
+Let's Encrypt 证书 90 天有效，分两种方式：
+
+**方式一：手动续期（每 90 天）**
+
+重复 D.3，再执行 D.4 的复制与 `docker compose restart nginx`。
+
+**方式二：华为云 DNS API 自动续期（参考 CSDN 文章方案 C）**
+
+思路是用 `--manual-auth-hook` / `--manual-cleanup-hook` 调脚本自动增删 TXT 记录，再由 cron 执行 `certbot renew`。第三方脚本（文中 `jixiwen/certbot-letencrypt-wildcardcertificates-alydns-au`）会持有华为云 DNS AK/SK，使用前必须审查代码并只授予 DNS 权限。
+
+部署钩子脚本 `/usr/local/bin/scm-cert-deploy.sh`：
+
+```bash
+#!/usr/bin/env bash
+set -e
+install -m 644 /etc/letsencrypt/live/platform.ccskzj.cn/fullchain.pem /opt/platform/fullchain.pem
+install -m 600 /etc/letsencrypt/live/platform.ccskzj.cn/privkey.pem  /opt/platform/privkey.pem
+docker compose -f /opt/scm-middleware/docker-compose.yml restart nginx
+```
+
+```bash
+chmod +x /usr/local/bin/scm-cert-deploy.sh
+```
+
+先用 `--dry-run` 验证 hook 能自动加/删 TXT：
+
+```bash
+certbot certonly --manual --preferred-challenges dns --dry-run \
+  --cert-name platform.ccskzj.cn \
+  -d platform.ccskzj.cn -d www.platform.ccskzj.cn \
+  --manual-auth-hook "/root/certbot-huawei/au.sh python hwy add" \
+  --manual-cleanup-hook "/root/certbot-huawei/au.sh python hwy clean"
+```
+
+成功后加入 cron（每天 04:00 检查，剩余 30 天内才续期）：
+
+```cron
+0 4 * * * root certbot renew --manual --preferred-challenges dns \
+  --deploy-hook "/usr/local/bin/scm-cert-deploy.sh" \
+  --manual-auth-hook "/root/certbot-huawei/au.sh python hwy add" \
+  --manual-cleanup-hook "/root/certbot-huawei/au.sh python hwy clean"
+```
+
+注意 Let's Encrypt 限速（同一注册域名每周最多 5 张新证书），调试阶段优先用 `--dry-run`。
 
 ---
 
