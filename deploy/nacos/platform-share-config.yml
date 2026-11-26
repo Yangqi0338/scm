@@ -1,0 +1,3 @@
+# Nacos Data ID: platform-share-config.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+# 共享业务配置（权益门禁、课程、营销、商品标签等）
+# 推荐从现有环境导出后按环境替换，不要在这里重复定义 platform-db / platform-thirdParty 中的连接信息

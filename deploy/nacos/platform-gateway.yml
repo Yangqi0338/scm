@@ -1,0 +1,2 @@
+# Nacos Data ID: platform-gateway.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+# scm 单体部署不经过网关，此文件仅作为占位，避免 spring.config.import 找不到配置

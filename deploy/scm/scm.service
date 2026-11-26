@@ -1,0 +1,20 @@
+[Unit]
+Description=SCM application (scm)
+After=network-online.target mysqld.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scm
+Group=scm
+WorkingDirectory=/opt/scm-app
+EnvironmentFile=/etc/scm/scm.env
+ExecStart=/opt/java/bin/java $JAVA_OPTS -Duser.timezone=Asia/Shanghai -Djava.io.tmpdir=/opt/scm-app/tmp -jar /opt/scm-app/scm.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+LimitNOFILE=65535
+SyslogIdentifier=scm
+
+[Install]
+WantedBy=multi-user.target

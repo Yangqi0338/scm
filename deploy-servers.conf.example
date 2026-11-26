@@ -1,0 +1,29 @@
+# scm 多服务器部署清单模板
+#
+# 用法: 复制为 deploy-servers.conf (同目录, 已 gitignore, 每人一份) 后按实际服务器修改:
+#   cp deploy-servers.conf.example deploy-servers.conf
+#
+# deploy-scm.sh 会 source 本文件, 请只用 KEY="value" 形式, 不要写 alias/function/命令
+#
+# SERVERS: 服务器名称列表, 空格分隔; 名称只能字母开头, 只含字母/数字/下划线
+#          每个名称 <名> 要有对应三组变量: <名>_HOST / <名>_REMOTE_DIR / <名>_PROFILE
+#          <名>_JAVA 可选, 远端 java 绝对路径; 留空则依次尝试 /opt/java/bin/java、PATH 里的 java
+#          <名>_PASS 可选, 该服务器独立的 ssh 密码; 优先级 <名>_PASS > 环境变量 DEPLOY_PASS > deploy.conf 的 PASS
+#          密码含 $ / ` / " 时用单引号包住, 避免 source 时被 shell 展开
+
+SERVERS="dev app"
+
+# 测试环境: 沿用现有目录与 nohup 启停布局
+dev_HOST="root@124.70.145.191"
+dev_REMOTE_DIR="/home/dev/platform-service-scm"
+dev_PROFILE="dev"
+dev_JAVA=""
+dev_PASS=''
+
+# 新应用机: 按 deploy/README.md 装 JDK 到 /opt/java, 应用目录 /opt/scm-app
+# 注意: 部署方式是薄 jar + lib/ 增量同步 + nohup, 不使用 systemd
+app_HOST="root@10.0.0.20"
+app_REMOTE_DIR="/opt/scm-app"
+app_PROFILE="prod"
+app_JAVA="/opt/java/bin/java"
+app_PASS=''
