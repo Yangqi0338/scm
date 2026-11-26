@@ -76,7 +76,7 @@ src/main/resources/sql/*/*_data.sql
 src/main/resources/rebel.xml
 
 .deploy*-stamp
+.deploy-stamp.*
 #local-yzy
 AGENTS.md
 deploy.conf
-deploy-servers.conf
