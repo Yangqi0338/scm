@@ -18,6 +18,9 @@ services:
       - ./mysql/data:/var/lib/mysql
       - ./mysql/init:/docker-entrypoint-initdb.d:ro
       - ./mysql/schema:/opt/schema:ro
+    ports:
+      # 暴露到宿主机网卡供远程客户端；必须用安全组/防火墙限制来源 IP
+      - "${BIND_IP:-0.0.0.0}:3306:3306"
     healthcheck:
       # 初始化脚本写完标记文件后才算就绪，避免 Nacos/XXL 在导表前启动
       test: ["CMD-SHELL", "mysqladmin ping -uroot -p$$MYSQL_ROOT_PASSWORD --silent && test -f /var/lib/mysql/.scm-init-done"]
@@ -144,13 +147,18 @@ services:
       - ./xxl-job/logs:/data/applogs
     networks: [scm-net]
 
-  # 阶段一：默认 Nginx，仅开放 80；HTTPS/前端/API 反代后续按 deploy/nginx/platform.conf.example 启用
+  # 阶段一：已预留 443、配置目录、证书与前端挂载；当前只启用 80 占位页
   nginx:
     image: nginx:1.27-alpine
     container_name: scm-nginx
     restart: unless-stopped
     ports:
       - "${BIND_IP:-0.0.0.0}:80:80"
+      - "${BIND_IP:-0.0.0.0}:443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - /opt/platform:/opt/platform:ro
+      - /var/html/platform/dist:/var/html/platform/dist:ro
     logging:
       driver: json-file
       options:

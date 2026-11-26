@@ -44,7 +44,7 @@
 
 ### 0.3 端口清单
 
-RDS 在云上；中间件 MySQL 只在容器网络内，不映射宿主机端口，两台机器都不对外开放 3306。
+RDS 在云上。中间件 MySQL 可将 3306 映射到宿主机供远程管理，但**只允许指定运维/办公 IP**，禁止对全网开放。
 
 | 机器 | 端口 | 用途 | 允许来源 |
 |---|---:|---|---|
@@ -54,6 +54,7 @@ RDS 在云上；中间件 MySQL 只在容器网络内，不映射宿主机端口
 | 中间件机 | 22 | SSH | 运维网段 |
 | 中间件机 | 80 | Nginx 默认站点（阶段一） | 网关 / 公网或 CDN |
 | 中间件机 | 443 | 后续启用 HTTPS 时再放行 | 网关 / 公网或 CDN |
+| 中间件机 | 3306 | 中间件 MySQL 远程管理 | 仅指定运维/办公 IP |
 | 中间件机 | 6379 | Redis | 仅应用机 IP |
 | 中间件机 | 8848 / 9848 / 9849 | Nacos | 仅应用机 IP（8848 额外放运维网段） |
 | 中间件机 | 9876 | RocketMQ NameServer | 仅应用机 IP |
@@ -490,7 +491,7 @@ scp -r deploy/others/. root@10.0.0.10:/opt/scm-middleware/
 find /opt/scm-middleware -type f | sort
 ```
 
-预期正好 7 个文件：
+预期正好 8 个文件：
 
 ```text
 /opt/scm-middleware/.env.example
@@ -499,6 +500,7 @@ find /opt/scm-middleware -type f | sort
 /opt/scm-middleware/mysql/init/00-init.sh
 /opt/scm-middleware/mysql/schema/nacos-schema.sql
 /opt/scm-middleware/mysql/schema/xxl-job-tables.sql
+/opt/scm-middleware/nginx/conf.d/default.conf
 /opt/scm-middleware/rocketmq/broker/conf/broker.conf.template
 ```
 
@@ -570,7 +572,7 @@ ls -ld rocketmq/broker/store mysql/data
 
 注意：
 
-- MySQL 不映射宿主机端口，只在 `scm-net` 内网给 Nacos / XXL 使用，应用机无法直连。
+- MySQL 映射宿主机 3306 仅供远程管理，必须用安全组/防火墙限制来源；Nacos / XXL 仍走 `scm-net` 内网。
 - 只在首次启动执行；`mysql/data` 已有数据时不会重跑。
 - 修改 `NACOS_DB_PASSWORD` / `XXL_JOB_DB_PASSWORD` 后，需清空 `mysql/data` 重建容器才生效（会丢中间件数据）。
 
@@ -679,40 +681,53 @@ df -h /opt
 
 预期：容器自动 `Up`（`restart: unless-stopped`），iptables 规则仍在，`/opt` 自动挂载。
 
-### 4.11 Nginx（阶段一：仅安装默认站点）
+### 4.11 Nginx（阶段一：预留挂载，仅启用 80 占位页）
 
-先只启动默认 Nginx，验证 80 端口连通；HTTPS、证书、前端和 `/api` 反代后续再做，配置模板见 `deploy/nginx/platform.conf.example`，暂不挂载。
+compose 已提前预留 443、配置目录、证书和前端挂载；当前只放了一个占位配置 `nginx/conf.d/default.conf`，HTTPS 文件后续直接放进去即可，不需要再改 compose。
+
+**1. 建宿主机挂载目录**
+
+```bash
+mkdir -p /opt/platform /var/html/platform/dist
+```
+
+**2. 上传 compose 与 nginx 目录**
+
+本地仓库根目录：
+
+```bash
+scp deploy/others/docker-compose.yml root@10.0.0.10:/opt/scm-middleware/docker-compose.yml
+scp -r deploy/others/nginx root@10.0.0.10:/opt/scm-middleware/
+```
+
+**3. 启动并验证**
 
 ```bash
 cd /opt/scm-middleware
 docker compose pull nginx
 docker compose up -d nginx
 docker compose ps
-docker logs --tail 50 scm-nginx
-curl -I http://127.0.0.1
+docker exec scm-nginx nginx -t
+curl -I http://192.168.0.74
 ```
 
-预期：`scm-nginx` 为 `Up`，`curl` 返回 `200`，页面是默认的 `Welcome to nginx!`。
+预期：`scm-nginx` 为 `Up`，`nginx -t` 成功，80 返回 `200`（页面内容 `nginx ready`）。
 
-阶段一安全组只放行 80；443 等启用 HTTPS 后再放行。应用机 9001 暂不对外开放。
+阶段一安全组只放行 80；443 已在 Docker 中映射但**不要开放安全组**，等证书就绪再开。应用机 9001 暂不对外开放。
 
-后续启用 HTTPS 与反代时：
+**后续启用 HTTPS 与反代（无需改 compose）**
 
-1. 按附录 D 申请证书，放到 `/opt/platform/`；
-2. 把 `deploy/nginx/platform.conf.example` 复制为 `others/nginx/platform.conf`，替换其中的 `<SCM_APP_IP>`；
-3. compose 的 nginx 服务增加 443 端口与三个挂载：
+1. 按附录 D 申请证书，放到 `/opt/platform/fullchain.pem`、`privkey.pem`；
+2. 把 `deploy/nginx/platform.conf.example` 复制为 `others/nginx/conf.d/platform.conf`，替换 `<SCM_APP_IP>`，上传到 `/opt/scm-middleware/nginx/conf.d/platform.conf`；
+3. 把前端 `dist/` 上传到 `/var/html/platform/dist`；
+4. 校验并重载：
 
-```yaml
-    ports:
-      - "${BIND_IP:-0.0.0.0}:80:80"
-      - "${BIND_IP:-0.0.0.0}:443:443"
-    volumes:
-      - ./nginx/platform.conf:/etc/nginx/conf.d/default.conf:ro
-      - /opt/platform:/opt/platform:ro
-      - /var/html/platform/dist:/var/html/platform/dist:ro
+```bash
+docker exec scm-nginx nginx -t
+docker compose restart nginx
 ```
 
-4. 重新上传并 `docker compose up -d nginx`，再按模板验证 HTTPS 与 `/api`。
+`default.conf` 可以保留用于 IP 直连，也可以删除；域名请求由 `platform.conf` 处理。
 
 ## 5. Nacos 初始化
 
@@ -1075,12 +1090,65 @@ docker exec scm-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot -
 - 整体重启：先中间件机（Redis → Nacos → RocketMQ → XXL），再应用机。
 - 应用会重试 Nacos/RocketMQ，短期顺序颠倒不会丢数据，但会在日志里刷连接失败，属预期。
 
+### 9.5 远程连接中间件 MySQL
+
+compose 已把 3306 映射到 `${BIND_IP}`（如 `192.168.0.74`），公网经 EIP 访问时需安全组放行，来源只填你的公网 IP/32。
+
+MySQL 官方镜像默认只创建 `root@localhost`，远程用 root 会报 1045。建议新建管理账号：
+
+```bash
+docker exec -it scm-mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+```
+
+```sql
+CREATE USER IF NOT EXISTS 'scm_dba'@'%' IDENTIFIED BY '<强密码>';
+GRANT ALL PRIVILEGES ON nacos_config.* TO 'scm_dba'@'%';
+GRANT ALL PRIVILEGES ON xxl_job.* TO 'scm_dba'@'%';
+FLUSH PRIVILEGES;
+```
+
+客户端连接参数：
+
+| 项 | 值 |
+|---|---|
+| 主机 | 中间件机公网 EIP |
+| 端口 | 3306 |
+| 用户 | `scm_dba` |
+| 数据库 | `xxl_job` 或 `nacos_config` |
+
+注意：业务库 `platform_scm` 在 RDS，不在这台容器里；它要单独连 RDS。
+
+如确需远程 `root`（不推荐，权限过大），MySQL 官方镜像默认只有 `root@localhost`，需要额外创建：
+
+```sql
+CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '<与 .env 的 MYSQL_ROOT_PASSWORD 一致>';
+GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+FLUSH PRIVILEGES;
+```
+
+`root@'%'` 与 `root@localhost` 是两个独立账号；`IF NOT EXISTS` 遇到已存在的账号不会改密码，需要改密码时用 `ALTER USER 'root'@'%' IDENTIFIED BY '...'`。root 密码要保持与 `.env` 的 `MYSQL_ROOT_PASSWORD` 一致，否则 MySQL 容器健康检查会失败。
+
+本机确认端口已发布：
+
+```bash
+docker port scm-mysql
+ss -tlnp | grep 3306
+```
+
+安全要求：
+
+- 安全组只放行指定 IP，禁止 `0.0.0.0/0`；
+- 管理账号密码独立且足够强，不要复用 `.env` 里的业务密码；
+- 用完后移除 compose 的 `3306` 映射或改为 `127.0.0.1:3306:3306` + SSH 隧道。
+
+改动端口后执行 `docker compose up -d mysql` 重建容器；数据在 `mysql/data`，不会丢，Nacos / XXL 会自动重连。
+
 ## 10. 安全要求
 
 ### 10.1 网络
 
 - 华为云安全组只放行 0.3 节列出的来源；RDS 安全组只放行应用机内网 IP。
-- 中间件 MySQL 不映射宿主机端口，仅在 `scm-net` 内网供 Nacos / XXL 使用。
+- 中间件 MySQL 的 3306 如映射到公网，必须只允许指定运维 IP，禁止 `0.0.0.0/0`；用完后建议移除映射或改回回环。
 - 中间件机 `.env` 的 `BIND_IP` 填内网 IP，配合 4.9 节 DOCKER-USER 白名单，禁止中间件端口暴露公网。
 - 应用机 9001 只允许中间件机访问；阶段一公网只开 80，启用 HTTPS 后再开 443，由中间件机 Nginx 终止 TLS（SSE 配置见 `nginx/platform.conf.example`）。
 - 运维访问 Nacos / XXL 控制台走 SSH 隧道，或单独放行运维网段。
