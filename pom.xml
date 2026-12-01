@@ -186,11 +186,7 @@
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-activity-action</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-activity-infrastructure</artifactId>
+            <artifactId>plugin-activity</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
