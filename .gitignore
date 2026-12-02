@@ -78,4 +78,4 @@ src/main/resources/rebel.xml
 .deploy*-stamp
 #local-yzy
 AGENTS.md
-deploy.conf
+deploy*.conf
