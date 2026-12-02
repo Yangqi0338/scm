@@ -8,11 +8,11 @@ spring:
     nacos:
       discovery:
         group: ${nacos.discovery.group:DEFAULT_GROUP}
-        server-addr: ${nacos.addr:139.9.80.245:8848}
-        namespace: ${nacos.namespace:platform-service}
+        server-addr: ${nacos.addr}
+        namespace: ${nacos.namespace:scm}
       config:
-        server-addr: ${nacos.addr:139.9.80.245:8848}
-        namespace: ${nacos.namespace:e7026949-f9b5-46a8-94f2-ed2fea5e6750}
+        server-addr: ${nacos.addr}
+        namespace: ${nacos.namespace:scm}
         file-extension: yml
         group: ${nacos.config.group:DEFAULT_GROUP}
   # Spring Cloud Alibaba 2025.0.0.0: shared-configs → spring.config.import
