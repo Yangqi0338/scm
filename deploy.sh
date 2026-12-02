@@ -1,35 +1,185 @@
 #!/bin/bash
-# building-scm 测试环境一键部署 (本地 Git Bash 运行)
+# scm 多服务器一键部署 (本地 Git Bash 运行)
 #
 # 用法:
-#   ./deploy.sh                交互选择 Base/Plugin 处理方式:
-#                                a) 自动检测变更模块精准构建 (默认, 依赖 .deploy-stamp)
-#                                f) 全量构建
-#                                s) 跳过, 只构建 scm
-#   ./deploy.sh --with-base    直接全量构建 Base+Plugin (免交互)
-#   ./deploy.sh --skip-base    直接跳过 Base+Plugin (免交互)
+#   ./deploy-scm.sh                         交互选择服务器与 Base/Plugin 处理方式
+#   ./deploy-scm.sh --server dev            直接指定服务器 (免交互)
+#   ./deploy-scm.sh --list                  列出可用服务器
+#   ./deploy-scm.sh --server dev --with-base    全量构建 Base+Plugin
+#   ./deploy-scm.sh --server dev --skip-base    跳过 Base+Plugin, 只构建 scm
+#
+#   Base/Plugin 交互选项:
+#     a) 自动检测变更模块精准构建 (默认, 依赖 .deploy-stamp.<服务器>)
+#     f) 全量构建
+#     s) 跳过, 只构建 scm
 #
 # 机制: 分层解压 (薄 jar + lib/) + sha256 增量上传, 日常发版只传变化的文件
-# 注意: Base/Plugin 改了代码必须先构建 install/deploy, 否则 scm 打出来的包是旧的
-# 跳过测试用 -Dmaven.test.skip=true: -DskipTests 只跳过执行, 仍会 testCompile 并因测试源码错误中断
-# 配置: 本机目录/服务器读同目录 deploy.conf (不提交), 密码建议放环境变量 DEPLOY_PASS 防泄露
+# 配置:
+#   deploy.conf              本机目录/密码
+#   deploy-servers.conf      服务器清单 (SERVERS 列表)
+#   deploy-<servername>.conf 服务器配置 (HOST/REMOTE_DIR/PROFILE/JAVA/NACOS_ADDR)
 
 set -euo pipefail
 
-# 本机目录/服务器配置放同目录 deploy.conf (已 gitignore, 每人一份); 密码用环境变量 DEPLOY_PASS
-# 首次使用: cp deploy.conf.example deploy.conf 后按本机情况修改
+# ssh/scp 反向调用本脚本作为 askpass 助手时, 直接输出父进程已解析好的密码
+# 必须放在参数解析之前: ssh 会把密码提示串作为参数传入, 否则会被当成非法参数
+if [ "${DEPLOY_ASKPASS:-}" = "1" ]; then
+    printf '%s\n' "${DEPLOY_PASS_RESOLVED:-}"
+    exit 0
+fi
+
+usage() {
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+}
+
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 CONF="$SCRIPT_DIR/deploy.conf"
+SERVERS_MD="$SCRIPT_DIR/deploy-servers.md"
+
+# ---- 参数解析 ----
+TARGET=""
+MODE=""
+LIST_ONLY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --server|-s)
+            TARGET="${2:-}"
+            if [ -z "$TARGET" ]; then
+                echo "错误: --server 需要服务器名称"
+                exit 1
+            fi
+            shift 2
+            ;;
+        --with-base) MODE=full; shift ;;
+        --skip-base) MODE=skip; shift ;;
+        --list)      LIST_ONLY=1; shift ;;
+        -h|--help)   usage; exit 0 ;;
+        *) echo "错误: 未知参数 $1"; usage >&2; exit 1 ;;
+    esac
+done
+
+# ---- 服务器清单 (从 deploy-servers.md 解析) ----
+if [ ! -f "$SERVERS_MD" ]; then
+    echo "错误: 缺少服务器清单 $SERVERS_MD"
+    exit 1
+fi
+# 从 md 中提取 "- servername" 格式的列表项
+SERVERS=$(grep '^ *- ' "$SERVERS_MD" | sed 's/^ *- //' | tr '\n' ' ' | sed 's/ $//')
+
+if [ -z "${SERVERS:-}" ]; then
+    echo "错误: $SERVERS_MD 中未找到服务器配置"
+    exit 1
+fi
+
+list_targets() {
+    local i=1 s conf_file host dir profile
+    for s in $SERVERS; do
+        conf_file="$SCRIPT_DIR/deploy-${s}.conf"
+        if [ ! -f "$conf_file" ]; then
+            echo "  $i) $s - 配置文件缺失: $conf_file" >&2
+            i=$((i + 1))
+            continue
+        fi
+        # 临时加载配置文件获取信息
+        (
+            . "$conf_file"
+            printf '  %d) %-10s %-24s %s (profile=%s)\n' "$i" "$s" "$HOST" "$REMOTE_DIR" "$PROFILE"
+        )
+        i=$((i + 1))
+    done
+}
+
+load_target() {
+    if ! [[ "$TARGET" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]]; then
+        echo "错误: 非法服务器名称 '$TARGET' (只能字母开头, 只含字母/数字/下划线)"
+        exit 1
+    fi
+    local found="" s
+    for s in $SERVERS; do
+        [ "$s" = "$TARGET" ] && found=1
+    done
+    if [ -z "$found" ]; then
+        echo "错误: 服务器 '$TARGET' 不在 SERVERS 列表中"
+        list_targets
+        exit 1
+    fi
+
+    local target_conf="$SCRIPT_DIR/deploy-${TARGET}.conf"
+    if [ ! -f "$target_conf" ]; then
+        echo "错误: 缺少服务器配置文件 $target_conf"
+        exit 1
+    fi
+
+    # 加载服务器配置
+    # shellcheck source=/dev/null
+    . "$target_conf"
+
+    # 检查必需配置
+    if [ -z "${HOST:-}" ] || [ -z "${REMOTE_DIR:-}" ] || [ -z "${PROFILE:-}" ]; then
+        echo "错误: 服务器 '$TARGET' 配置文件 $target_conf 缺少必需变量 HOST / REMOTE_DIR / PROFILE"
+        exit 1
+    fi
+
+    SERVER="$HOST"
+    REMOTE_JAVA="${JAVA:-}"
+    TARGET_PASS="${PASS:-}"
+}
+
+if [ -n "$LIST_ONLY" ]; then
+    echo "可用服务器:"
+    list_targets
+    exit 0
+fi
+
+# ---- 选择服务器: 参数优先, 否则交互菜单 ----
+if [ -z "$TARGET" ]; then
+    if [ -t 0 ]; then
+        echo "请选择部署目标服务器:"
+        list_targets
+        read -r -p "输入序号或名称: " ans
+        case "$ans" in
+            '')
+                echo "错误: 未选择服务器"
+                exit 1
+                ;;
+            *[!0-9]*)
+                TARGET="$ans"
+                ;;
+            *)
+                local_i=1
+                for s in $SERVERS; do
+                    if [ "$local_i" = "$ans" ]; then
+                        TARGET="$s"
+                        break
+                    fi
+                    local_i=$((local_i + 1))
+                done
+                if [ -z "$TARGET" ]; then
+                    echo "错误: 序号 '$ans' 超出范围"
+                    exit 1
+                fi
+                ;;
+        esac
+    else
+        echo "错误: 非交互环境必须用 --server <名称> 指定服务器"
+        list_targets >&2
+        exit 1
+    fi
+fi
+load_target
+echo "部署目标: $TARGET ($SERVER:$REMOTE_DIR, profile=$PROFILE)"
+
+# ---- 本机配置 (目录) ----
 if [ ! -f "$CONF" ]; then
     echo "错误: 缺少本机配置 $CONF"
-    echo "请先执行 cp deploy.conf.example deploy.conf 并按本机目录/服务器/密码修改"
+    echo "请先执行 cp deploy.conf.example deploy.conf 并按本机目录修改"
     exit 1
 fi
 # shellcheck source=/dev/null
 . "$CONF"
 
 missing=""
-for v in SERVER REMOTE_DIR BASE_DIR PLUGIN_DIR DIR JAR_NAME; do
+for v in BASE_DIR PLUGIN_DIR DIR JAR_NAME; do
     eval "vval=\${$v:-}"
     [ -n "$vval" ] || missing="$missing $v"
 done
@@ -38,23 +188,24 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-STAMP_FILE="$DIR/.deploy-stamp"
+STAMP_FILE="$DIR/.deploy-stamp.$TARGET"
 DEPLOY_TMP="$DIR/target/.deploy-tmp"
 
-# ---- 免密登录: 密码优先取环境变量 DEPLOY_PASS, 其次 deploy.conf 的 PASS (都空则回退交互输入) ----
-PASS="${DEPLOY_PASS:-${PASS:-}}"
-export DEPLOY_PASS="$PASS"   # 供 ssh askpass 反向调用自身时继承
+# ---- 密码处理: 优先 deploy-<servername>.conf 的 PASS, 其次环境变量 DEPLOY_PASS ----
+PASS="${TARGET_PASS:-${DEPLOY_PASS:-}}"
 SELF="$SCRIPT_DIR/$(basename "$0")"
-# 本脚本兼任 askpass 助手: ssh 反向调用自身并带上 DEPLOY_ASKPASS=1 时, 直接输出密码
-if [ "${DEPLOY_ASKPASS:-}" = "1" ]; then
-    printf '%s\n' "$PASS"
-    exit 0
-fi
 if [ -n "$PASS" ]; then
     export DEPLOY_ASKPASS=1 SSH_ASKPASS="$SELF" SSH_ASKPASS_REQUIRE=force
-    echo "认证方式: 环境变量/配置内置密码 (免交互)"
+    export DEPLOY_PASS_RESOLVED="$PASS"
+    echo "认证方式: 密码已配置 (目标 $TARGET, 免交互)"
 else
     echo "认证方式: 密码为空, 回退为交互输入密码"
+fi
+
+# ---- Nacos 地址处理: 优先 deploy-<servername>.conf 的 NACOS_ADDR ----
+if [ -n "${NACOS_ADDR:-}" ]; then
+    export NACOS_ADDR
+    echo "Nacos 地址: $NACOS_ADDR (将覆盖 application.yml)"
 fi
 
 MVN=$(command -v mvnd || command -v mvn)
@@ -62,12 +213,7 @@ echo "构建工具: $MVN"
 echo "Base 工作区: $BASE_DIR"
 echo "Plugin 工作区: $PLUGIN_DIR"
 
-# ---- 三档选择 ----
-MODE=""
-case "${1:-}" in
-    --with-base) MODE=full ;;
-    --skip-base) MODE=skip ;;
-esac
+# ---- Base/Plugin 处理方式 ----
 if [ -z "$MODE" ]; then
     if [ -t 0 ]; then
         echo "Base/Plugin 处理方式:"
@@ -161,16 +307,17 @@ if [ -n "$bad" ]; then
 fi
 
 # 3. 增量上传 (本地 sha256 清单 vs 远端清单, 只传差异)
-echo "==> [4/4] 增量同步到 $SERVER:$REMOTE_DIR"
+echo "==> [4/4] 增量同步到 $TARGET ($SERVER:$REMOTE_DIR)"
 mkdir -p "$DEPLOY_TMP"   # 在 clean package 之后创建, 否则会被 clean 掉
 cd dist
 find . -type f | sort | xargs sha256sum > "$DEPLOY_TMP"/scm-local.manifest
-ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -path './tmp/*' ! -name nohup.out ! -name deploy.sh 2>/dev/null | sort | xargs -r sha256sum" > "$DEPLOY_TMP"/scm-remote.manifest || true
+ssh "$SERVER" "mkdir -p $REMOTE_DIR && cd $REMOTE_DIR && find . -type f ! -path './logs/*' ! -path './tmp/*' ! -name nohup.out ! -name deploy.sh ! -name query-log.sh ! -name .app.pid 2>/dev/null | sort | xargs -r sha256sum" > "$DEPLOY_TMP"/scm-remote.manifest || true
 
 # 变化/新增的文件 (本地 Git Bash 的 sha256sum 输出带 * 二进制标记, 统一剥掉再比对)
-awk 'NR==FNR { k=$2; sub(/^\*/,"",k); rh[k]=$1; next } { k=$2; sub(/^\*/,"",k); if (!(k in rh) || rh[k]!=$1) print substr(k,3) }' "$DEPLOY_TMP"/scm-remote.manifest "$DEPLOY_TMP"/scm-local.manifest > "$DEPLOY_TMP"/scm-changed.txt
+# 用 FILENAME 而非 NR==FNR 判断输入文件: 新服务器远端清单为空时 NR==FNR 会误判, 导致全部文件被跳过
+awk 'FILENAME==ARGV[1] { k=$2; sub(/^\*/,"",k); rh[k]=$1; next } { k=$2; sub(/^\*/,"",k); if (!(k in rh) || rh[k]!=$1) print substr(k,3) }' "$DEPLOY_TMP"/scm-remote.manifest "$DEPLOY_TMP"/scm-local.manifest > "$DEPLOY_TMP"/scm-changed.txt
 # 远端需要删除的文件 (本地已不存在)
-awk 'NR==FNR { k=$2; sub(/^\*/,"",k); lh[k]=1; next } { k=$2; sub(/^\*/,"",k); if (!(k in lh)) print substr(k,3) }' "$DEPLOY_TMP"/scm-local.manifest "$DEPLOY_TMP"/scm-remote.manifest > "$DEPLOY_TMP"/scm-removed.txt
+awk 'FILENAME==ARGV[1] { k=$2; sub(/^\*/,"",k); lh[k]=1; next } { k=$2; sub(/^\*/,"",k); if (!(k in lh)) print substr(k,3) }' "$DEPLOY_TMP"/scm-local.manifest "$DEPLOY_TMP"/scm-remote.manifest > "$DEPLOY_TMP"/scm-removed.txt
 
 CHANGED=$(wc -l < "$DEPLOY_TMP"/scm-changed.txt)
 REMOVED=$(wc -l < "$DEPLOY_TMP"/scm-removed.txt)
@@ -192,15 +339,16 @@ fi
 
 # 4. 同步服务器启停/排障脚本并重启
 # 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
-tr -d '\r' < "$DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
+tr -d '\r' < "$DIR/deploy-scm-server.sh" > "$DEPLOY_TMP/deploy.sh"
 scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
-# 同步只读排障脚本; 远端统一 LF 与可执行权限
-tr -d '\r' < "$DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
-scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
-ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
-ssh "$SERVER" "cd $REMOTE_DIR && sh deploy.sh restart"
+if [ -f "$DIR/query-log.sh" ]; then
+    tr -d '\r' < "$DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
+    scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
+    ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
+fi
+ssh "$SERVER" "cd $REMOTE_DIR && JAVA_BIN='$REMOTE_JAVA' PROFILE='$PROFILE' sh deploy.sh restart"
 
-# 5. 记录本次部署的 commit 基线 (供下次自动检测 diff)
+# 5. 记录本次部署的 commit 基线 (供下次自动检测 diff, 按服务器各存一份)
 if [ "$MODE" != "skip" ]; then
     {
         echo "BASE=$(git -C "$BASE_DIR" rev-parse HEAD)"
@@ -208,4 +356,4 @@ if [ "$MODE" != "skip" ]; then
     } > "$STAMP_FILE"
 fi
 
-echo "==> 部署完成"
+echo "==> 部署完成: $TARGET ($SERVER:$REMOTE_DIR)"
