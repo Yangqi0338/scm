@@ -7,7 +7,8 @@ set -e
 APP_HOME=$(cd "$(dirname "$0")" && pwd)
 APP_NAME="${APP_NAME:-scm}"
 PROFILE="${PROFILE:-prod}"
-JAVA_BIN="${JAVA_BIN:-/opt/java/bin/java}"
+JAVA_BIN="${JAVA_BIN:-java}"
+NACOS_ADDR="${NACOS_ADDR:-}"
 APP_ID="$APP_HOME/.app.pid"
 # 调试端口可在部署端用 JAVA_DEBUG_OPTS="" 关闭
 JAVA_DEBUG_OPTS="${JAVA_DEBUG_OPTS--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5010}"
@@ -21,6 +22,12 @@ start() {
         exit 1
     fi
 
+    # 执行预脚本 (如环境初始化, 设置 JAVA_HOME 等)
+    if [ -n "${PRE_SCRIPT:-}" ]; then
+        echo "执行预脚本: $PRE_SCRIPT"
+        eval "$PRE_SCRIPT"
+    fi
+
     cd "$APP_HOME"
     # 只取顶层薄 jar, 不看 lib/ 里的依赖 jar
     JAR_NAME=$(find . -maxdepth 1 -name '*.jar' | head -1)
@@ -31,8 +38,12 @@ start() {
 
     # 部分环境 /tmp 不可写, JVM 临时目录固定到应用目录下
     mkdir -p "$APP_HOME/tmp" "$APP_HOME/logs"
+    NACOS_OPTS=""
+    if [ -n "$NACOS_ADDR" ]; then
+        NACOS_OPTS="-Dnacos.addr=$NACOS_ADDR"
+    fi
     echo "Starting $APP_NAME ($PROFILE) with $JAR_NAME via $JAVA_BIN ..."
-    nohup "$JAVA_BIN" $JAVA_DEBUG_OPTS -Dspring.profiles.active="$PROFILE" \
+    nohup "$JAVA_BIN" $JAVA_DEBUG_OPTS $NACOS_OPTS -Dspring.profiles.active="$PROFILE" \
         -Djava.io.tmpdir="$APP_HOME/tmp" -jar "$JAR_NAME" > nohup.out 2>&1 &
     echo $! > "$APP_ID"
     echo "Started with PID $(cat "$APP_ID")"
