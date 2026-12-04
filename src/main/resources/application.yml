@@ -34,3 +34,23 @@ platform:
   banner:
     max-enabled-count:
       LECTURER_COURSE: 5
+  # 微信虚拟支付(小程序余额充值): 凭证由微信后台开通后填入, 生产走 Nacos scm.yml 覆盖
+  # 档位 goods-id/amount-fen 须与微信后台虚拟商品配置一一对应, 金额只信此配置
+  fi:
+    xpay:
+      enabled: false
+      offer-id: ''
+      app-key: ''
+      sandbox-app-key: ''
+      token: ''
+      aes-key: ''
+      goods:
+        - goods-id: 'G_1000'
+          name: '10元充值包'
+          amount-fen: 1000
+        - goods-id: 'G_5000'
+          name: '50元充值包'
+          amount-fen: 5000
+        - goods-id: 'G_10000'
+          name: '100元充值包'
+          amount-fen: 10000
