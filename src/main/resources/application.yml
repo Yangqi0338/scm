@@ -34,8 +34,8 @@ platform:
   banner:
     max-enabled-count:
       LECTURER_COURSE: 5
-  # 微信虚拟支付(小程序余额充值): 凭证由微信后台开通后填入, 生产走 Nacos scm.yml 覆盖
-  # 档位 goods-id/amount-fen 须与微信后台虚拟商品配置一一对应, 金额只信此配置
+  # 微信虚拟支付(仅支撑小程序上架审核, 不做账务入账): 凭证由微信后台开通后填入, 生产走 Nacos scm.yml 覆盖
+  # 档位 goods-id/amount-fen 须与微信后台虚拟商品配置一一对应, 前端按 amount-fen 价格匹配档位
   fi:
     xpay:
       enabled: false
