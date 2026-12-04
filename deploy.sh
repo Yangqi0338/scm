@@ -115,14 +115,15 @@ load_target() {
     . "$target_conf"
 
     # 检查必需配置
-    if [ -z "${HOST:-}" ] || [ -z "${REMOTE_DIR:-}" ] || [ -z "${PROFILE:-}" ]; then
-        echo "错误: 服务器 '$TARGET' 配置文件 $target_conf 缺少必需变量 HOST / REMOTE_DIR / PROFILE"
+    if [ -z "${HOST:-}" ] || [ -z "${REMOTE_DIR:-}" ] || [ -z "${PROFILE:-}" ] || [ -z "${NAME:-}" ]; then
+        echo "错误: 服务器 '$TARGET' 配置文件 $target_conf 缺少必需变量 NAME / HOST / REMOTE_DIR / PROFILE"
         exit 1
     fi
 
     SERVER="$HOST"
     REMOTE_JAVA="${JAVA:-}"
     TARGET_PASS="${PASS:-}"
+    APP_NAME="${NAME:-scm}"
 }
 
 if [ -n "$LIST_ONLY" ]; then
@@ -339,14 +340,14 @@ fi
 
 # 4. 同步服务器启停/排障脚本并重启
 # 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
-tr -d '\r' < "$DIR/deploy-scm-server.sh" > "$DEPLOY_TMP/deploy.sh"
+tr -d '\r' < "$SCRIPT_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
 scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
-if [ -f "$DIR/query-log.sh" ]; then
-    tr -d '\r' < "$DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
+if [ -f "$SCRIPT_DIR/query-log.sh" ]; then
+    tr -d '\r' < "$SCRIPT_DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
     scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
     ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
 fi
-ssh "$SERVER" "cd $REMOTE_DIR && JAVA_BIN='$REMOTE_JAVA' PROFILE='$PROFILE' sh deploy.sh restart"
+ssh "$SERVER" "cd $REMOTE_DIR && APP_NAME='$APP_NAME' JAVA_BIN='$REMOTE_JAVA' PRE_SCRIPT='${PRE_SCRIPT:-}' NACOS_ADDR='${NACOS_ADDR:-}' PROFILE='$PROFILE' sh deploy.sh restart"
 
 # 5. 记录本次部署的 commit 基线 (供下次自动检测 diff, 按服务器各存一份)
 if [ "$MODE" != "skip" ]; then
