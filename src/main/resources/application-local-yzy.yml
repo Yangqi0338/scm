@@ -1,17 +1,13 @@
-# 本地启动专用配置, 通过 -Dspring.profiles.active=local-yzy 激活
+# 本地启动专用配置(测试环境中间件), 通过 -Dspring.profiles.active=local-yzy 激活
 # 文件名必须是 application-{profile}.yml 才会被 Spring Boot 加载(项目未引入 spring-cloud-starter-bootstrap)
 # 优先级: JVM 参数/环境变量 > 本文件 > spring.config.import 拉取的 Nacos 配置 > application.yml
-# 目的: 继续使用 Nacos 配置中心, 但本地值覆盖远端, 且不把本机注册进注册中心
+# 目的: 继续使用 Nacos 配置中心, MySQL/Redis/RocketMQ 全部沿用远端(测试环境), 且不把本机注册进注册中心
 spring:
   cloud:
     nacos:
       discovery:
         # 只关闭服务注册, 保留发现能力(仍可拉取其他服务实例)
         register-enabled: false
-  data:
-    redis:
-      host: 127.0.0.1
-      port: 6379
 dubbo:
   registry:
     # Dubbo provider 同样注册在 Nacos(scm-dev), 一并关闭注册, 订阅能力不受影响

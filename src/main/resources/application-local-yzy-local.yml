@@ -1,0 +1,30 @@
+# 本地启动专用配置(本地中间件), 通过 -Dspring.profiles.active=local-yzy-local 激活
+# 文件名必须是 application-{profile}.yml 才会被 Spring Boot 加载(项目未引入 spring-cloud-starter-bootstrap)
+# 优先级: JVM 参数/环境变量 > 本文件 > spring.config.import 拉取的 Nacos 配置 > application.yml
+# 目的: 继续使用 Nacos 配置中心, MySQL/Redis/RocketMQ 全部连本机, 且不把本机注册进注册中心
+spring:
+  cloud:
+    nacos:
+      discovery:
+        # 只关闭服务注册, 保留发现能力(仍可拉取其他服务实例)
+        register-enabled: false
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/dev_platform_scm?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: root
+    password: 123456
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: redis123
+  rocketmq:
+    name-server-address: 127.0.0.1:9876
+dubbo:
+  registry:
+    # Dubbo provider 同样注册在 Nacos(scm-dev), 一并关闭注册, 订阅能力不受影响
+    register: false
+auto-table:
+  # 覆盖 Nacos platform-db.yml 中的 enable: false
+  enable: false
+  record-sql:
+    enable: false
