@@ -1,0 +1,10 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        namespace: scm
+      config:
+        namespace: scm
+
+server:
+  port: 9001

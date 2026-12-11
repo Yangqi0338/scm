@@ -11,7 +11,7 @@ JAVA_BIN="${JAVA_BIN:-java}"
 NACOS_ADDR="${NACOS_ADDR:-}"
 APP_ID="$APP_HOME/.app.pid"
 # 调试端口可在部署端用 JAVA_DEBUG_OPTS="" 关闭
-JAVA_DEBUG_OPTS="${JAVA_DEBUG_OPTS--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5010}"
+JAVA_DEBUG_OPTS="${JAVA_DEBUG_OPTS--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT:-5010}}"
 
 start() {
     if [ ! -x "$JAVA_BIN" ]; then

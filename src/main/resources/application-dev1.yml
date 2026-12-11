@@ -1,0 +1,10 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        namespace: scm1
+      config:
+        namespace: scm1
+
+server:
+  port: 9002

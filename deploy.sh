@@ -347,7 +347,7 @@ if [ -f "$SCRIPT_DIR/query-log.sh" ]; then
     scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
     ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
 fi
-ssh "$SERVER" "cd $REMOTE_DIR && APP_NAME='$APP_NAME' JAVA_BIN='$REMOTE_JAVA' PRE_SCRIPT='${PRE_SCRIPT:-}' NACOS_ADDR='${NACOS_ADDR:-}' PROFILE='$PROFILE' sh deploy.sh restart"
+ssh "$SERVER" "cd $REMOTE_DIR && APP_NAME='$APP_NAME' JAVA_BIN='$REMOTE_JAVA' PRE_SCRIPT='${PRE_SCRIPT:-}' NACOS_ADDR='${NACOS_ADDR:-}' DEBUG_PORT='${DEBUG_PORT:-}' PROFILE='$PROFILE' sh deploy.sh restart"
 
 # 5. 记录本次部署的 commit 基线 (供下次自动检测 diff, 按服务器各存一份)
 if [ "$MODE" != "skip" ]; then
