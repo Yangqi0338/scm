@@ -8,12 +8,19 @@ spring:
       discovery:
         # 只关闭服务注册, 保留发现能力(仍可拉取其他服务实例)
         register-enabled: false
+# 本地改用 scm 命名空间, 不再占用测试服的 platform-service
+nacos:
+  namespace: scm
 dubbo:
   registry:
     # Dubbo provider 同样注册在 Nacos(scm-dev), 一并关闭注册, 订阅能力不受影响
     register: false
 auto-table:
   # 覆盖 Nacos platform-db.yml 中的 enable: false
-  enable: true
+  enable: false
   record-sql:
-    enable: true
+    enable: false
+# 本地直连无网关, 打开 servlet 应用侧跨域过滤器(部署环境由网关处理, 勿在 Nacos 打开)
+local:
+  cors:
+    enabled: true
