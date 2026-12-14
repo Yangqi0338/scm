@@ -186,10 +186,6 @@
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
-            <artifactId>plugin-activity</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-appmarket</artifactId>
         </dependency>
         <dependency>
