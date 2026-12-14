@@ -1,8 +1,6 @@
 spring:
   cloud:
     nacos:
-      discovery:
-        namespace: scm
       config:
         namespace: scm
 
