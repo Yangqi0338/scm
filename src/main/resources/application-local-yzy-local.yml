@@ -28,3 +28,7 @@ auto-table:
   enable: false
   record-sql:
     enable: false
+# 本地直连无网关, 打开 servlet 应用侧跨域过滤器(部署环境由网关处理, 勿在 Nacos 打开)
+local:
+  cors:
+    enabled: true
