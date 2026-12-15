@@ -1,29 +1,35 @@
 #!/bin/bash
-# scm 服务器端启停脚本 (由 deploy.sh 自动上传为远端 deploy.sh, 勿手改服务器上的副本)
-# 与 deploy.sh 的区别: APP_HOME 取脚本所在目录, PROFILE / JAVA_BIN / APP_NAME 由部署端传入,
-# 所以同一份脚本可服务多台目录不同的服务器
+# scm 服务器端启停脚本
+# - 由 deploy.sh 上传时，会按 deploy-<服务器>.conf 的值替换下面 DEPLOY_VARS 区，再上传为远端 deploy.sh
+# - 也可以手动把 DEPLOY_VARS 区的值替换为对应 deploy-<服务器>.conf 的值，改名为 deploy.sh 后直接在 Linux 使用
+# - APP_HOME 取脚本所在目录，便于同一份脚本部署到不同目录
 set -e
 
+# ==== DEPLOY_VARS_BEGIN ====
+NAME="scm"
+PROFILE="prod"
+JAVA="java"
+PRE_SCRIPT=""
+NACOS_ADDR=""
+DEBUG_PORT="5010"
+# ==== DEPLOY_VARS_END ====
+
 APP_HOME=$(cd "$(dirname "$0")" && pwd)
-APP_NAME="${APP_NAME:-scm}"
-PROFILE="${PROFILE:-prod}"
-JAVA_BIN="${JAVA_BIN:-java}"
-NACOS_ADDR="${NACOS_ADDR:-}"
 APP_ID="$APP_HOME/.app.pid"
 # 调试端口可在部署端用 JAVA_DEBUG_OPTS="" 关闭
-JAVA_DEBUG_OPTS="${JAVA_DEBUG_OPTS--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT:-5010}}"
+JAVA_DEBUG_OPTS="${JAVA_DEBUG_OPTS--agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT}}"
 
 start() {
-    if [ ! -x "$JAVA_BIN" ]; then
-        JAVA_BIN=$(command -v java || true)
+    if [ ! -x "$JAVA" ]; then
+        JAVA=$(command -v java || true)
     fi
-    if [ -z "$JAVA_BIN" ] || [ ! -x "$JAVA_BIN" ]; then
-        echo "错误: 未找到可执行的 java, 请用 JAVA_BIN 指定绝对路径"
+    if [ -z "$JAVA" ] || [ ! -x "$JAVA" ]; then
+        echo "错误: 未找到可执行的 java, 请用 JAVA 指定绝对路径"
         exit 1
     fi
 
     # 执行预脚本 (如环境初始化, 设置 JAVA_HOME 等)
-    if [ -n "${PRE_SCRIPT:-}" ]; then
+    if [ -n "$PRE_SCRIPT" ]; then
         echo "执行预脚本: $PRE_SCRIPT"
         eval "$PRE_SCRIPT"
     fi
@@ -42,8 +48,8 @@ start() {
     if [ -n "$NACOS_ADDR" ]; then
         NACOS_OPTS="-Dnacos.addr=$NACOS_ADDR"
     fi
-    echo "Starting $APP_NAME ($PROFILE) with $JAR_NAME via $JAVA_BIN ..."
-    nohup "$JAVA_BIN" $JAVA_DEBUG_OPTS $NACOS_OPTS -Dspring.profiles.active="$PROFILE" \
+    echo "Starting $NAME ($PROFILE) with $JAR_NAME via $JAVA ..."
+    nohup "$JAVA" $JAVA_DEBUG_OPTS $NACOS_OPTS -Dspring.profiles.active="$PROFILE" \
         -Djava.io.tmpdir="$APP_HOME/tmp" -jar "$JAR_NAME" > nohup.out 2>&1 &
     echo $! > "$APP_ID"
     echo "Started with PID $(cat "$APP_ID")"
@@ -60,13 +66,13 @@ stop() {
                 sleep 1
             done
             kill -9 "$PID" 2>/dev/null || true
-            echo "Stopped $APP_NAME"
+            echo "Stopped $NAME"
         else
             echo "Process $PID not running, removing stale pid file"
         fi
         rm -f "$APP_ID"
     else
-        echo "$APP_NAME is not running"
+        echo "$NAME is not running"
     fi
 }
 

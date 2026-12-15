@@ -1,6 +1,9 @@
 spring:
   application:
     name: scm
+  # 在处理环境配置时再导入 Nacos，确保首次连接使用该环境的 namespace。
+  profiles:
+    include: nacos
   main:
     allow-bean-definition-overriding: true
     allow-circular-references: true
@@ -15,16 +18,6 @@ spring:
         namespace: ${nacos.namespace:platform-service}
         file-extension: yml
         group: ${nacos.config.group:DEFAULT_GROUP}
-  # Spring Cloud Alibaba 2025.0.0.0: shared-configs → spring.config.import
-  # 须写在 application.yml: 远端为本文件子 import, application-{profile}.yml 可覆盖远端(preference 默认 LOCAL)
-  config:
-    import:
-      - nacos:scm.yml?group=DEFAULT_GROUP&refresh=true
-      - nacos:platform-db.yml?group=DEFAULT_GROUP&refresh=true
-      - nacos:platform-thirdParty.yml?group=DEFAULT_GROUP&refresh=true
-      - nacos:platform-web.yml?group=DEFAULT_GROUP&refresh=true
-      - nacos:platform-share-config.yml?group=DEFAULT_GROUP&refresh=true
-      - nacos:platform-gateway.yml?group=DEFAULT_GROUP&refresh=true
 
 server:
   port: 9001

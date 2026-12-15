@@ -1,0 +1,8 @@
+spring:
+  config:
+    import:
+      - nacos:scm.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-db.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-thirdParty.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-web.yml?group=DEFAULT_GROUP&refresh=true
+      - nacos:platform-share-config.yml?group=DEFAULT_GROUP&refresh=true

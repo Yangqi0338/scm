@@ -17,7 +17,8 @@
 # 配置:
 #   deploy.conf              本机目录/密码
 #   deploy-servers.conf      服务器清单 (SERVERS 列表)
-#   deploy-<servername>.conf 服务器配置 (HOST/REMOTE_DIR/PROFILE/JAVA/NACOS_ADDR)
+#   deploy-<servername>.conf 服务器配置 (NAME/HOST/REMOTE_DIR/PROFILE/JAVA/PRE_SCRIPT/NACOS_ADDR/DEBUG_PORT)
+#                            上传时会用其中的运行参数替换 deploy-server.sh 的 DEPLOY_VARS 区，生成远端独立 deploy.sh
 
 set -euo pipefail
 
@@ -121,9 +122,40 @@ load_target() {
     fi
 
     SERVER="$HOST"
-    REMOTE_JAVA="${JAVA:-}"
     TARGET_PASS="${PASS:-}"
-    APP_NAME="${NAME:-scm}"
+    NAME="${NAME:-scm}"
+    JAVA="${JAVA:-java}"
+    PRE_SCRIPT="${PRE_SCRIPT:-}"
+    NACOS_ADDR="${NACOS_ADDR:-}"
+    DEBUG_PORT="${DEBUG_PORT:-5010}"
+}
+
+sh_single_quote() {
+    local value="$1"
+    printf "'%s'" "${value//\'/\'\\\'\'}"
+}
+
+# 用 deploy-<server>.conf 的运行参数替换 deploy-server.sh 的 DEPLOY_VARS 区，生成远端可独立使用的 deploy.sh
+render_remote_deploy_script() {
+    local template="$1" out="$2" block="$DEPLOY_TMP/deploy-vars.block"
+    if ! grep -q '^# ==== DEPLOY_VARS_BEGIN ====$' "$template"; then
+        echo "错误: deploy-server.sh 缺少 DEPLOY_VARS_BEGIN 标记" >&2
+        exit 1
+    fi
+    {
+        echo "NAME=$(sh_single_quote "$NAME")"
+        echo "PROFILE=$(sh_single_quote "$PROFILE")"
+        echo "JAVA=$(sh_single_quote "$JAVA")"
+        echo "PRE_SCRIPT=$(sh_single_quote "$PRE_SCRIPT")"
+        echo "NACOS_ADDR=$(sh_single_quote "$NACOS_ADDR")"
+        echo "DEBUG_PORT=$(sh_single_quote "$DEBUG_PORT")"
+    } > "$block"
+    awk -v blockfile="$block" '
+        BEGIN { while ((getline line < blockfile) > 0) block = block line ORS }
+        /^# ==== DEPLOY_VARS_BEGIN ====$/ { print; printf "%s", block; skip = 1; next }
+        /^# ==== DEPLOY_VARS_END ====$/ { skip = 0 }
+        !skip { print }
+    ' "$template" > "$out"
 }
 
 if [ -n "$LIST_ONLY" ]; then
@@ -205,8 +237,7 @@ fi
 
 # ---- Nacos 地址处理: 优先 deploy-<servername>.conf 的 NACOS_ADDR ----
 if [ -n "${NACOS_ADDR:-}" ]; then
-    export NACOS_ADDR
-    echo "Nacos 地址: $NACOS_ADDR (将覆盖 application.yml)"
+    echo "Nacos 地址: $NACOS_ADDR (将写入远端 deploy.sh: -Dnacos.addr)"
 fi
 
 MVN=$(command -v mvnd || command -v mvn)
@@ -340,14 +371,17 @@ fi
 
 # 4. 同步服务器启停/排障脚本并重启
 # 远端用 dash 解析, 本地 CRLF 直传会让远端报 "set: -: invalid option", 上传前先剥掉 \r
-tr -d '\r' < "$SCRIPT_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy.sh"
+# 同时把当前 deploy-<server>.conf 的运行参数写入 deploy-server.sh 的 DEPLOY_VARS 区，
+# 生成可在服务器上直接 `sh deploy.sh start|stop|restart` 使用的独立脚本
+tr -d '\r' < "$SCRIPT_DIR/deploy-server.sh" > "$DEPLOY_TMP/deploy-server.template"
+render_remote_deploy_script "$DEPLOY_TMP/deploy-server.template" "$DEPLOY_TMP/deploy.sh"
 scp -q "$DEPLOY_TMP/deploy.sh" "$SERVER:$REMOTE_DIR/deploy.sh"
 if [ -f "$SCRIPT_DIR/query-log.sh" ]; then
     tr -d '\r' < "$SCRIPT_DIR/query-log.sh" > "$DEPLOY_TMP/query-log.sh"
     scp -q "$DEPLOY_TMP/query-log.sh" "$SERVER:$REMOTE_DIR/query-log.sh"
     ssh "$SERVER" "chmod +x $REMOTE_DIR/query-log.sh"
 fi
-ssh "$SERVER" "cd $REMOTE_DIR && APP_NAME='$APP_NAME' JAVA_BIN='$REMOTE_JAVA' PRE_SCRIPT='${PRE_SCRIPT:-}' NACOS_ADDR='${NACOS_ADDR:-}' DEBUG_PORT='${DEBUG_PORT:-}' PROFILE='$PROFILE' sh deploy.sh restart"
+ssh "$SERVER" "chmod +x $REMOTE_DIR/deploy.sh && cd $REMOTE_DIR && sh deploy.sh restart"
 
 # 5. 记录本次部署的 commit 基线 (供下次自动检测 diff, 按服务器各存一份)
 if [ "$MODE" != "skip" ]; then
