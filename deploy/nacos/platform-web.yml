@@ -1,0 +1,22 @@
+# Nacos Data ID: platform-web.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+platform:
+  secure:
+    skip-url:
+      - /auth/login
+      - /auth/register
+      - /auth/loginRegister
+      - /auth/refreshToken
+      - /auth/codeUpdatePassword
+      - /code/**
+      - /api/**
+      - /open/**
+      - /wx/**
+    skip-role-url: []
+    super-admin-role-code: SUPER_ADMIN
+
+# 代码中无默认值，缺少该键会导致启动失败
+feishu:
+  tracking:
+    switch: false
+    webhook: ""
+    excludeKeyword: ""

@@ -1,0 +1,42 @@
+# Nacos Data ID: platform-db.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://<MYSQL_HOST>:<MYSQL_PORT>/platform_scm?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: scm
+    password: <SCM_DB_PASSWORD>
+    druid:
+      initial-size: 5
+      min-idle: 5
+      max-active: 30
+      max-wait: 60000
+      validation-query: SELECT 1
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+  data:
+    redis:
+      host: <MIDDLEWARE_HOST_IP>
+      port: 6379
+      password: <REDIS_PASSWORD>
+      database: 0
+      timeout: 3000ms
+  flyway:
+    # 全新空库首次启动保持 false，交给 AutoTable 建表；从现有库恢复时改 true 并沿用原 locations
+    enabled: false
+    locations: classpath:sql/compensate,classpath:sql/convert,classpath:sql/ext,classpath:sql/merge,classpath:sql/refund,classpath:sql/settle
+    baseline-on-migrate: true
+
+auto-table:
+  # 全新空库首次启动为 true；结构建好并完成初始化后改 false
+  enable: true
+  mode: update
+  # 必须显式指定，否则只扫描应用启动包，扫不到 Base/Plugin 实体
+  model-package: com.newzkl.platform
+  auto-drop-table: false
+  auto-drop-column: false
+  auto-drop-index: false
+  auto-drop-custom-index: false
+  record-sql:
+    enable: false

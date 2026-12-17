@@ -1,0 +1,43 @@
+# Nacos Data ID: scm.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+# <SCM_HOST_IP> = 应用机 IP，<MIDDLEWARE_HOST_IP> = 中间件机 IP，<...PASSWORD>/<...> 与部署机 .env 一致
+server:
+  port: 9001
+
+spring:
+  rocketmq:
+    name-server-address: <MIDDLEWARE_HOST_IP>:9876
+    producer-group: scm-producer-group
+    topic: platform-topic
+    send-msg-timeout: 3000
+    trace-enabled: false
+    vip-channel-enabled: false
+
+xxl:
+  job:
+    addresses: http://<MIDDLEWARE_HOST_IP>:8180/xxl-job-admin
+    access-token: <XXL_JOB_ACCESS_TOKEN>
+    username: admin
+    # 首次登录 XXL 控制台后修改，并同步此处
+    password: <XXL_ADMIN_PASSWORD>
+    # 控制台新增 scm-executor 后，改为该执行器分组 ID（初始示例执行器为 1，新建通常为 2）
+    groupIds: "1"
+    executor:
+      appName: scm-executor
+      ip: <SCM_HOST_IP>
+      port: 11083
+      logPath: /opt/scm-app/logs/xxl-job
+      logRetentionDays: 30
+
+platform:
+  api:
+    # 仅当同环境部署 platform 入口时需要；只部署 scm 时保留占位
+    base-url: http://<SCM_HOST_IP>:9002
+    app-id: <PLATFORM_APP_ID>
+    app-secret: <PLATFORM_APP_SECRET>
+
+scm:
+  sys:
+    app-name: SCM
+    db: platform_scm
+    gateway-url: http://<SCM_HOST_IP>:9001
+    official-channel-id: 1

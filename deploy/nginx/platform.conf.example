@@ -1,0 +1,82 @@
+# 宿主机 Nginx 站点配置：复制为 /etc/nginx/conf.d/platform.conf
+# 部署在中间件机：静态站 + HTTPS，/api 反代到应用机 scm
+# 将 <SCM_APP_IP> 替换为应用机内网 IP；域名、证书、前端目录如不同同步替换
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+upstream scm_backend {
+    server <SCM_APP_IP>:9001;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name platform.ccskzj.cn www.platform.ccskzj.cn;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name platform.ccskzj.cn www.platform.ccskzj.cn;
+
+    ssl_certificate     /opt/platform/fullchain.pem;
+    ssl_certificate_key /opt/platform/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+
+    # OCSP 装订需要可用的 DNS 解析
+    resolver 223.5.5.5 119.29.29.29 valid=300s;
+    resolver_timeout 5s;
+    ssl_stapling on;
+    ssl_stapling_verify on;
+    ssl_trusted_certificate /opt/platform/fullchain.pem;
+
+    client_max_body_size 50m;
+
+    root  /var/html/platform/dist;
+    index index.html index.htm;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 后端 API；若前端请求前缀不是 /api，按实际调整
+    location ^~ /api/ {
+        proxy_pass http://scm_backend;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Port  $server_port;
+
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # SSE / 长连接
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
+}

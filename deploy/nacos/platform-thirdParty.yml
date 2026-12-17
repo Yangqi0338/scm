@@ -1,0 +1,61 @@
+# Nacos Data ID: platform-thirdParty.yml / Group: DEFAULT_GROUP / 命名空间 ID: platform-service
+# 第三方凭证为空时应用可启动，对应功能在调用期失败；上线前按业务补齐
+platform:
+  sms:
+    lianlu:
+      mch-id: ""
+      app-id: ""
+      app-key: ""
+  fi:
+    huifu:
+      public-key: ""
+      private-key: ""
+      base-url: ""
+      product-id: ""
+      sys-id: ""
+      id: ""
+  logistics:
+    kuaidi100:
+      key: ""
+      customer: ""
+  ai:
+    chat:
+      base-url: https://api.moonshot.cn
+      api-key: ""
+      model: kimi-k2-0905-preview
+    image:
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api-key: ""
+      model: qwen-image-2.1-turbo
+      size: 1024x1024
+    embedding:
+      base-url: https://ws-knxwhe2v1l43a0yb.cn-beijing.maas.aliyuncs.com/compatible-mode
+      api-key: ""
+      model: qwen3.7-text-embedding-flash
+      dimension: 1024
+    embedding-image:
+      base-url: https://ws-knxwhe2v1l43a0yb.cn-beijing.maas.aliyuncs.com/api/v1
+      api-key: ""
+      model: qwen2.5-vl-embedding
+      dimension: 1024
+
+qiniuyun:
+  config:
+    access-key: ""
+    secret-key: ""
+    bucket: ""
+    domain: ""
+
+huawei:
+  ocr:
+    ak: ""
+    sk: ""
+    region: cn-north-4
+
+wx:
+  ma:
+    app-id: ""
+    secret: ""
+    env-version: trial
+    page: pages/home/index
+    check-path: false
