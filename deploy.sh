@@ -240,7 +240,12 @@ if [ -n "${NACOS_ADDR:-}" ]; then
     echo "Nacos 地址: $NACOS_ADDR (将写入远端 deploy.sh: -Dnacos.addr)"
 fi
 
-MVN=$(command -v mvnd || command -v mvn)
+# 默认使用 mvnd，临时切换到 Maven 可设置 MAVEN_CMD=mvn
+MVN="${MAVEN_CMD:-mvnd}"
+if ! command -v "$MVN" >/dev/null 2>&1; then
+    echo "未找到构建工具 $MVN，请检查 PATH 或设置 MAVEN_CMD=mvn" >&2
+    exit 1
+fi
 echo "构建工具: $MVN"
 echo "Base 工作区: $BASE_DIR"
 echo "Plugin 工作区: $PLUGIN_DIR"
