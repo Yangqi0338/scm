@@ -1,0 +1,9 @@
+.env
+redis/data/
+nacos/data/
+nacos/logs/
+rocketmq/namesrv/logs/
+rocketmq/broker/logs/
+rocketmq/broker/store/
+xxl-job/logs/
+mysql/data/

@@ -185,6 +185,10 @@
             <artifactId>plugin-wxapp</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-appmarket</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
