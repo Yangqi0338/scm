@@ -170,6 +170,10 @@
         </dependency>
         <dependency>
             <groupId>com.newzkl.platform</groupId>
+            <artifactId>plugin-mmt</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.newzkl.platform</groupId>
             <artifactId>plugin-rule-template</artifactId>
         </dependency>
         <dependency>
